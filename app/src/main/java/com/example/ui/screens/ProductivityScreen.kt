@@ -252,160 +252,128 @@ private fun HealthRhythmPane(
   val elapsedSec = (120 - state.remainingSeconds).coerceIn(0, 120)
   val progress = (elapsedSec.toFloat() / 120f).coerceIn(0f, 1f)
 
-  // Animated ring scale and color: Squeeze shrinks inward (0.65), Relax expands back out (1.0)
+  // Shrink inward when contracting (0.54f), restore smoothly to full original size when relaxing/idle/done (1.0f)
   val ringScale by animateFloatAsState(
     targetValue =
       when (state.phase) {
-        HealthRhythmPhase.SQUEEZE -> 0.65f // Contracting / Shrinking
-        HealthRhythmPhase.RELAX -> 1.0f    // Relaxing / Restoring to full size
-        HealthRhythmPhase.COMPLETED -> 1.0f
+        HealthRhythmPhase.SQUEEZE -> 0.54f
+        HealthRhythmPhase.RELAX,
+        HealthRhythmPhase.COMPLETED,
         HealthRhythmPhase.IDLE -> 1.0f
       },
-    animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing),
+    animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
     label = "ringScaleAnimation",
   )
 
   val phaseColor by animateColorAsState(
     targetValue =
       when (state.phase) {
-        HealthRhythmPhase.SQUEEZE -> Color(0xFFFF5722) // Energetic Warm Coral
-        HealthRhythmPhase.RELAX -> Color(0xFF00B0FF) // Soft Cool Cyan
-        HealthRhythmPhase.COMPLETED -> Color(0xFFFFC107) // Victorious Gold
+        HealthRhythmPhase.SQUEEZE -> Color(0xFFE85D3F)   // Warm Coral: contract
+        HealthRhythmPhase.RELAX -> Color(0xFF1EA8C6)     // Cool Cyan-Teal: relax
+        HealthRhythmPhase.COMPLETED -> Color(0xFF3E9E6B) // Soft Emerald: completed
         HealthRhythmPhase.IDLE -> palette.accentPrimary
       },
+    animationSpec = tween(durationMillis = 360),
     label = "healthPhaseColor",
   )
 
   // Dynamic Rainbow Gradient Brush for progress bar: Cool Cyan -> Violet -> Warm Gold/Coral
   val rainbowColors = remember {
     listOf(
-      Color(0xFF00B4DB), // Electric Cyan
-      Color(0xFF0083B0), // Deep Teal
-      Color(0xFF7F00FF), // Bright Violet
-      Color(0xFFE100FF), // Magenta
-      Color(0xFFFF416C), // Coral Rose
-      Color(0xFFFF4B2B), // Warm Orange
-      Color(0xFFFFD700), // Golden Amber
+      Color(0xFF00B4DB),
+      Color(0xFF0083B0),
+      Color(0xFF7F00FF),
+      Color(0xFFE100FF),
+      Color(0xFFFF416C),
+      Color(0xFFFF4B2B),
+      Color(0xFFFFD700),
     )
   }
   val gradientBrush = remember { Brush.horizontalGradient(rainbowColors) }
 
   Column(
     modifier = modifier.verticalScroll(rememberScrollState()),
-    verticalArrangement = Arrangement.spacedBy(8.dp),
+    verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    // Header & Stage Banner Card
+    // Minimal Header Card
     Surface(
       color = palette.lcdSurface,
       shape = RoundedCornerShape(12.dp),
       modifier = Modifier.fillMaxWidth(),
     ) {
       Row(
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-          Icon(Icons.Rounded.Favorite, contentDescription = null, tint = phaseColor, modifier = Modifier.size(18.dp))
+          Icon(
+            imageVector = Icons.Rounded.Favorite,
+            contentDescription = null,
+            tint = phaseColor,
+            modifier = Modifier.size(17.dp),
+          )
           Spacer(modifier = Modifier.width(6.dp))
           Text(
-            text = "2分钟健康律动锻炼",
+            text = "2分钟律动训练",
             style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Bold),
             color = palette.lcdTextPrimary,
           )
         }
-        Box(
-          modifier =
-            Modifier.clip(RoundedCornerShape(6.dp))
-              .background(phaseColor.copy(alpha = 0.16f))
-              .padding(horizontal = 8.dp, vertical = 2.dp)
-        ) {
-          Text(
-            text = if (state.isRunning) "阶段: ${state.currentStageName}" else "随时随地",
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-            color = phaseColor,
-          )
-        }
+        Text(
+          text = formatMinSec(state.remainingSeconds),
+          style = TabularSmallStyle.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp),
+          color = phaseColor,
+        )
       }
     }
 
-    // Main Interactive Ring & Rhythm Display
+    // Pure Visual Circle Visualizer (No redundant text cues)
     Surface(
       color = palette.lcdSurface,
       shape = RoundedCornerShape(16.dp),
       modifier = Modifier.fillMaxWidth(),
     ) {
-      Column(
-        modifier = Modifier.padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+      Box(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
+        contentAlignment = Alignment.Center,
       ) {
-        // Pulsating Circle Ring Visualizer (Shrinks on contraction, expands on relaxation)
         Box(
-          modifier = Modifier.size(125.dp),
+          modifier = Modifier.size(144.dp),
           contentAlignment = Alignment.Center,
         ) {
           Canvas(modifier = Modifier.fillMaxSize()) {
-            val stroke = 9.dp.toPx()
-            val radius = (size.minDimension / 2 - stroke) * ringScale
+            val stroke = 10.dp.toPx()
+            val maxRadius = size.minDimension / 2f - stroke
+            val activeRadius = (maxRadius * ringScale).coerceAtLeast(16.dp.toPx())
+
+            // Outer reference ring showing original relaxed size
             drawCircle(
-              color = palette.lcdDivider,
-              radius = size.minDimension / 2 - stroke,
-              style = Stroke(width = stroke),
+              color = palette.lcdDivider.copy(alpha = 0.7f),
+              radius = maxRadius,
+              style = Stroke(width = 2.dp.toPx()),
             )
+
+            // Soft inner translucent pulse fill
+            drawCircle(
+              color = phaseColor.copy(alpha = if (state.phase == HealthRhythmPhase.SQUEEZE) 0.18f else 0.10f),
+              radius = activeRadius,
+            )
+
+            // Active contracting / expanding ring
             drawCircle(
               color = phaseColor,
-              radius = radius.coerceAtLeast(10f),
+              radius = activeRadius,
               style = Stroke(width = stroke, cap = StrokeCap.Round),
             )
           }
 
-          Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-              imageVector = if (state.phase == HealthRhythmPhase.SQUEEZE) Icons.Rounded.SelfImprovement else Icons.Rounded.Favorite,
-              contentDescription = null,
-              tint = phaseColor,
-              modifier = Modifier.size(26.dp),
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-              text = if (state.isRunning) "${state.actionRemainingSeconds}s" else formatMinSec(state.remainingSeconds),
-              style = TabularDisplayStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold),
-              color = phaseColor,
-            )
-          }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Dynamic Motivational Banner Text
-        Surface(
-          color = palette.lcdSurfaceElevated,
-          shape = RoundedCornerShape(10.dp),
-          modifier = Modifier.fillMaxWidth(),
-        ) {
           Text(
-            text = state.motivationalText,
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
-            color = palette.lcdTextPrimary,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-          )
-        }
-      }
-    }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Dynamic Motivational Banner Text
-        Surface(
-          color = palette.lcdSurfaceElevated,
-          shape = RoundedCornerShape(10.dp),
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Text(
-            text = state.motivationalText,
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
-            color = palette.lcdTextPrimary,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            text =
+              if (state.isRunning) "${state.actionRemainingSeconds}s"
+              else formatMinSec(state.remainingSeconds),
+            style = TabularDisplayStyle.copy(fontSize = 26.sp, fontWeight = FontWeight.Bold),
+            color = phaseColor,
           )
         }
       }
@@ -424,12 +392,12 @@ private fun HealthRhythmPane(
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Text(
-            text = "锻炼进度 (${(progress * 100).toInt()}%)",
+            text = "${(progress * 100).toInt()}%",
             style = TabularSmallStyle.copy(fontWeight = FontWeight.SemiBold),
             color = palette.lcdTextSecondary,
           )
           Text(
-            text = "剩余 ${formatMinSec(state.remainingSeconds)}",
+            text = "${elapsedSec}s / 120s",
             style = TabularSmallStyle.copy(fontWeight = FontWeight.Bold),
             color = palette.accentPrimary,
           )
@@ -437,20 +405,19 @@ private fun HealthRhythmPane(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // Multi-Color Gradient Bar Track
         Box(
           modifier =
             Modifier.fillMaxWidth()
-              .height(12.dp)
-              .clip(RoundedCornerShape(6.dp))
+              .height(10.dp)
+              .clip(RoundedCornerShape(5.dp))
               .background(palette.lcdDivider)
         ) {
           if (progress > 0f) {
             Box(
               modifier =
                 Modifier.fillMaxWidth(progress)
-                  .height(12.dp)
-                  .clip(RoundedCornerShape(6.dp))
+                  .height(10.dp)
+                  .clip(RoundedCornerShape(5.dp))
                   .background(gradientBrush)
             )
           }
@@ -473,7 +440,12 @@ private fun HealthRhythmPane(
             .testTag("health_reset"),
         contentAlignment = Alignment.Center,
       ) {
-        Icon(Icons.Rounded.Refresh, contentDescription = "重置律动训练", tint = palette.lcdTextPrimary, modifier = Modifier.size(20.dp))
+        Icon(
+          imageVector = Icons.Rounded.Refresh,
+          contentDescription = "重置训练",
+          tint = palette.lcdTextPrimary,
+          modifier = Modifier.size(20.dp),
+        )
       }
 
       Button(
@@ -495,11 +467,11 @@ private fun HealthRhythmPane(
         Text(
           text =
             when {
-              state.isRunning -> "暂停律动"
-              state.isCompleted -> "重新开始 2分钟训练"
-              else -> "开始 2分钟健康律动"
+              state.isRunning -> "暂停"
+              state.isCompleted -> "再来一次"
+              else -> "开始"
             },
-          style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.5.sp),
+          style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
         )
       }
     }

@@ -383,16 +383,20 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
         }
       }
       PodScreen.PRODUCTIVITY -> {
-        when (state.productivitySubMode) {
-          ProductivitySubMode.WORKOUT -> {
-            if (state.workout.phase == WorkoutPhase.IDLE && !state.workout.isRunning) {
-              cycleWorkoutEditField()
-            } else {
-              toggleWorkoutTimer()
+        if (state.productivityTab == ProductivityTab.HEALTH) {
+          toggleHealthTimer()
+        } else {
+          when (state.productivitySubMode) {
+            ProductivitySubMode.WORKOUT -> {
+              if (state.workout.phase == WorkoutPhase.IDLE && !state.workout.isRunning) {
+                cycleWorkoutEditField()
+              } else {
+                toggleWorkoutTimer()
+              }
             }
+            ProductivitySubMode.FOCUS -> toggleFocusTimer()
+            ProductivitySubMode.HISTORY -> {}
           }
-          ProductivitySubMode.FOCUS -> toggleFocusTimer()
-          ProductivitySubMode.HISTORY -> {}
         }
       }
       PodScreen.SETTINGS -> {
@@ -482,10 +486,14 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
         }
       }
       PodScreen.PRODUCTIVITY -> {
-        when (state.productivitySubMode) {
-          ProductivitySubMode.WORKOUT -> toggleWorkoutTimer()
-          ProductivitySubMode.FOCUS -> toggleFocusTimer()
-          ProductivitySubMode.HISTORY -> {}
+        if (state.productivityTab == ProductivityTab.HEALTH) {
+          toggleHealthTimer()
+        } else {
+          when (state.productivitySubMode) {
+            ProductivitySubMode.WORKOUT -> toggleWorkoutTimer()
+            ProductivitySubMode.FOCUS -> toggleFocusTimer()
+            ProductivitySubMode.HISTORY -> {}
+          }
         }
       }
       PodScreen.SETTINGS -> {
@@ -723,6 +731,23 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
   private fun startOrResumeHealthTimer() {
     val h = _uiState.value.health
     val startRemaining = if (h.isCompleted || h.remainingSeconds <= 0) 120 else h.remainingSeconds
+    val elapsed0 = (120 - startRemaining).coerceIn(0, 119)
+    val (stage0, cycleLen0, squeezeLen0) =
+      when {
+        elapsed0 < 30 -> Triple("预热复苏", 8, 4)
+        elapsed0 < 70 -> Triple("节奏提升", 6, 3)
+        elapsed0 < 100 -> Triple("快速提拉", 3, 2)
+        else -> Triple("终极持久", 7, 5)
+      }
+    val pos0 = elapsed0 % cycleLen0
+    val squeeze0 = pos0 < squeezeLen0
+    val phase0 = if (squeeze0) HealthRhythmPhase.SQUEEZE else HealthRhythmPhase.RELAX
+    val actionRem0 = if (squeeze0) squeezeLen0 - pos0 else cycleLen0 - pos0
+
+    if (pos0 == 0 || h.phase == HealthRhythmPhase.IDLE || h.isCompleted) {
+      audioEngine.playTimerCue(if (squeeze0) TimerCue.WORK_START else TimerCue.REST_START)
+    }
+
     _uiState.update {
       it.copy(
         health =
@@ -730,6 +755,9 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
             remainingSeconds = startRemaining,
             isRunning = true,
             isCompleted = false,
+            phase = phase0,
+            actionRemainingSeconds = actionRem0,
+            currentStageName = stage0,
           )
       )
     }
