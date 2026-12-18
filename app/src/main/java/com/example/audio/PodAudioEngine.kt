@@ -90,16 +90,19 @@ class PodAudioEngine {
       scope.launch {
         val samples =
           when (cue) {
-            TimerCue.COUNTDOWN_TICK -> buildToneSequence(listOf(880.0 to 70), gapMs = 0, amp = 0.42)
+            TimerCue.COUNTDOWN_TICK -> buildToneSequence(listOf(880.0 to 60), gapMs = 0, amp = 0.45)
+            // WORK_START: Bright, energetic ascending beep (C5 -> E5 -> C6)
             TimerCue.WORK_START ->
-              buildToneSequence(listOf(660.0 to 90, 990.0 to 150), gapMs = 35, amp = 0.6)
+              buildToneSequence(listOf(523.25 to 80, 659.25 to 80, 1046.50 to 160), gapMs = 20, amp = 0.68)
+            // REST_START: Soothing, gentle descending tone (G5 -> D5 -> A4)
             TimerCue.REST_START ->
-              buildToneSequence(listOf(784.0 to 100, 523.25 to 160), gapMs = 40, amp = 0.52)
+              buildToneSequence(listOf(783.99 to 100, 587.33 to 100, 440.00 to 160), gapMs = 25, amp = 0.52)
+            // COMPLETE: Celebratory victorious fanfare
             TimerCue.COMPLETE ->
               buildToneSequence(
-                listOf(523.25 to 110, 659.25 to 110, 783.99 to 130, 1046.50 to 260),
-                gapMs = 35,
-                amp = 0.62,
+                listOf(523.25 to 100, 659.25 to 100, 783.99 to 100, 1046.50 to 120, 1318.51 to 240),
+                gapMs = 25,
+                amp = 0.68,
               )
           }
         playStreamBuffer(samples)

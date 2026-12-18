@@ -230,18 +230,27 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
                   )
                 PodScreen.PRODUCTIVITY ->
                   ProductivityScreen(
+                    tab = uiState.productivityTab,
                     subMode = uiState.productivitySubMode,
                     workout = uiState.workout,
                     focus = uiState.focus,
+                    health = uiState.health,
+                    onSelectTab = viewModel::setProductivityTab,
                     onSelectSubMode = viewModel::setProductivitySubMode,
                     onSelectWorkoutField = viewModel::selectWorkoutEditField,
                     onAdjustWorkoutField = viewModel::adjustWorkoutField,
                     onApplyWorkoutPreset = viewModel::applyWorkoutPreset,
+                    onApplyWorkoutPlan = viewModel::applyWorkoutPlan,
+                    onSaveWorkoutPlan = viewModel::saveCurrentWorkoutPlan,
+                    onDeleteWorkoutPlan = viewModel::deleteWorkoutPlan,
+                    onClearWorkoutHistory = viewModel::clearWorkoutRecords,
                     onToggleWorkout = viewModel::toggleWorkoutTimer,
                     onResetWorkout = viewModel::resetWorkoutTimer,
                     onSetFocusMinutes = viewModel::setFocusMinutes,
                     onToggleFocus = viewModel::toggleFocusTimer,
                     onResetFocus = viewModel::resetFocusTimer,
+                    onToggleHealth = viewModel::toggleHealthTimer,
+                    onResetHealth = viewModel::resetHealthTimer,
                   )
                 PodScreen.SETTINGS ->
                   PodSettingsScreen(

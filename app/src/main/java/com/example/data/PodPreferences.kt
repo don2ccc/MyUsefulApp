@@ -9,6 +9,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.ui.theme.ShellFinish
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import org.json.JSONArray
 
 private val Context.podDataStore by preferencesDataStore(name = "pocketpod_prefs")
 
@@ -34,6 +35,8 @@ class PodPreferencesRepository(private val context: Context) {
     val WORKOUT_REST_SEC = intPreferencesKey("workout_rest_sec")
     val WORKOUT_ROUNDS = intPreferencesKey("workout_rounds")
     val FOCUS_MINUTES = intPreferencesKey("focus_minutes")
+    val SAVED_PLANS_JSON = stringPreferencesKey("saved_plans_json")
+    val WORKOUT_RECORDS_JSON = stringPreferencesKey("workout_records_json")
   }
 
   val settingsFlow: Flow<PodSettingsState> =
@@ -53,6 +56,36 @@ class PodPreferencesRepository(private val context: Context) {
         workoutRounds = (prefs[Keys.WORKOUT_ROUNDS] ?: 6).coerceIn(1, 30),
         focusMinutes = (prefs[Keys.FOCUS_MINUTES] ?: 25).coerceIn(1, 90),
       )
+    }
+
+  val customPlansFlow: Flow<List<WorkoutPlan>> =
+    context.podDataStore.data.map { prefs ->
+      val jsonStr = prefs[Keys.SAVED_PLANS_JSON]
+      if (jsonStr.isNullOrBlank()) {
+        emptyList()
+      } else {
+        runCatching {
+          val array = JSONArray(jsonStr)
+          (0 until array.length()).map { i ->
+            WorkoutPlan.fromJsonObject(array.getJSONObject(i))
+          }
+        }.getOrDefault(emptyList())
+      }
+    }
+
+  val workoutRecordsFlow: Flow<List<WorkoutRecord>> =
+    context.podDataStore.data.map { prefs ->
+      val jsonStr = prefs[Keys.WORKOUT_RECORDS_JSON]
+      if (jsonStr.isNullOrBlank()) {
+        emptyList()
+      } else {
+        runCatching {
+          val array = JSONArray(jsonStr)
+          (0 until array.length()).map { i ->
+            WorkoutRecord.fromJsonObject(array.getJSONObject(i))
+          }
+        }.getOrDefault(emptyList())
+      }
     }
 
   suspend fun setShellFinish(finish: ShellFinish) {
@@ -77,6 +110,32 @@ class PodPreferencesRepository(private val context: Context) {
       it[Keys.WORKOUT_REST_SEC] = restSec.coerceIn(5, 180)
       it[Keys.WORKOUT_ROUNDS] = rounds.coerceIn(1, 30)
     }
+  }
+
+  suspend fun saveCustomWorkoutPlan(plan: WorkoutPlan, existingList: List<WorkoutPlan>) {
+    val newList = existingList.filterNot { it.id == plan.id } + plan
+    val array = JSONArray()
+    newList.forEach { array.put(it.toJsonObject()) }
+    context.podDataStore.edit { it[Keys.SAVED_PLANS_JSON] = array.toString() }
+  }
+
+  suspend fun deleteCustomWorkoutPlan(planId: String, existingList: List<WorkoutPlan>) {
+    val newList = existingList.filterNot { it.id == planId }
+    val array = JSONArray()
+    newList.forEach { array.put(it.toJsonObject()) }
+    context.podDataStore.edit { it[Keys.SAVED_PLANS_JSON] = array.toString() }
+  }
+
+  suspend fun addWorkoutRecord(record: WorkoutRecord, existingList: List<WorkoutRecord>) {
+    // Keep newest first, limit to 50 max records
+    val newList = (listOf(record) + existingList).take(50)
+    val array = JSONArray()
+    newList.forEach { array.put(it.toJsonObject()) }
+    context.podDataStore.edit { it[Keys.WORKOUT_RECORDS_JSON] = array.toString() }
+  }
+
+  suspend fun clearWorkoutRecords() {
+    context.podDataStore.edit { it.remove(Keys.WORKOUT_RECORDS_JSON) }
   }
 
   suspend fun setFocusMinutes(minutes: Int) {

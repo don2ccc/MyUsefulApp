@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Settings
@@ -243,7 +244,7 @@ fun PodMainMenuScreen(
     listOf(
       MainMenuEntry("音乐助手", "吉他 / 尤克里里调音与节拍器", "01 · MUSIC", Icons.Rounded.MusicNote, PodScreen.MUSIC_STUDIO),
       MainMenuEntry("户外助手", "经纬度 · 海拔气压 · 指南针", "02 · FIELD", Icons.Rounded.Explore, PodScreen.OUTDOOR_LAB),
-      MainMenuEntry("效率计时", "锻炼间歇倒计时 · 专注计时", "03 · FOCUS", Icons.Rounded.Timer, PodScreen.PRODUCTIVITY),
+      MainMenuEntry("锻炼助手", "间歇倒计时 · 健康律动 · 专注倒计时", "03 · WORKOUT", Icons.Rounded.FitnessCenter, PodScreen.PRODUCTIVITY),
       MainMenuEntry("机身设置", "外观材质 · 滚轮音效 · 基准音", "04 · SETUP", Icons.Rounded.Settings, PodScreen.SETTINGS),
     )
   }

@@ -11,6 +11,8 @@ import com.example.audio.PodAudioEngine
 import com.example.audio.TimerCue
 import com.example.data.PodPreferencesRepository
 import com.example.data.PodSettingsState
+import com.example.data.WorkoutPlan
+import com.example.data.WorkoutRecord
 import com.example.sensors.OutdoorTelemetryManager
 import com.example.sensors.OutdoorTelemetryState
 import com.example.ui.theme.ShellFinish
@@ -29,7 +31,7 @@ enum class PodScreen(val title: String, val badge: String) {
   MAIN_MENU("PocketPod", "OS 2.6"),
   MUSIC_STUDIO("音乐助手", "AUDIO"),
   OUTDOOR_LAB("户外助手", "GNSS"),
-  PRODUCTIVITY("效率计时", "TIMER"),
+  PRODUCTIVITY("锻炼助手", "WORKOUT"),
   SETTINGS("机身设置", "SETUP"),
 }
 
@@ -57,10 +59,34 @@ enum class OutdoorPage(val label: String) {
   ENVIRONMENT("气压卫星"),
 }
 
+enum class ProductivityTab(val label: String) {
+  TIMER("效率计时"),
+  HEALTH("健康训练"),
+}
+
 enum class ProductivitySubMode(val label: String) {
   WORKOUT("锻炼间隔"),
   FOCUS("专注倒计时"),
+  HISTORY("训练记录"),
 }
+
+enum class HealthRhythmPhase(val actionLabel: String, val subtitle: String) {
+  IDLE("准备就绪", "随时随地 隐形锻炼"),
+  SQUEEZE("收缩 (紧绷)", "向上收紧核心发力"),
+  RELAX("放松 (舒缓)", "缓慢呼气自然放松"),
+  COMPLETED("训练完成", "挑战成功！健康+1"),
+}
+
+data class HealthTimerUiState(
+  val totalDurationSeconds: Int = 120,
+  val remainingSeconds: Int = 120,
+  val isRunning: Boolean = false,
+  val phase: HealthRhythmPhase = HealthRhythmPhase.IDLE,
+  val actionRemainingSeconds: Int = 4,
+  val currentStageName: String = "预热律动",
+  val motivationalText: String = "吸气准备，随圆环律动隐形锻炼...",
+  val isCompleted: Boolean = false,
+)
 
 enum class WorkoutPhase(val label: String) {
   IDLE("准备就绪"),
@@ -113,6 +139,9 @@ data class WorkoutTimerUiState(
   val isRunning: Boolean = false,
   val editField: WorkoutEditField = WorkoutEditField.WORK,
   val totalElapsedSeconds: Int = 0,
+  val currentPlanName: String = "45s/15s 6组",
+  val customPlans: List<WorkoutPlan> = emptyList(),
+  val workoutRecords: List<WorkoutRecord> = emptyList(),
 )
 
 data class FocusTimerUiState(
@@ -128,11 +157,13 @@ data class PodMainUiState(
   val settingsIndex: Int = 0,
   val musicSubMode: MusicSubMode = MusicSubMode.TUNER,
   val outdoorPage: OutdoorPage = OutdoorPage.TELEMETRY,
+  val productivityTab: ProductivityTab = ProductivityTab.TIMER,
   val productivitySubMode: ProductivitySubMode = ProductivitySubMode.WORKOUT,
   val tuner: TunerUiState = TunerUiState(),
   val metronome: MetronomeUiState = MetronomeUiState(),
   val workout: WorkoutTimerUiState = WorkoutTimerUiState(),
   val focus: FocusTimerUiState = FocusTimerUiState(),
+  val health: HealthTimerUiState = HealthTimerUiState(),
   val hapticPulseCounter: Long = 0L,
 )
 
@@ -158,6 +189,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
   private var metronomeJob: Job? = null
   private var workoutJob: Job? = null
   private var focusJob: Job? = null
+  private var healthJob: Job? = null
   private var tapTimestamps = ArrayDeque<Long>()
 
   init {
@@ -181,6 +213,20 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
               )
             } else ui.focus
           ui.copy(workout = updatedWorkout, focus = updatedFocus)
+        }
+      }
+    }
+    viewModelScope.launch {
+      prefsRepo.customPlansFlow.collect { customList ->
+        _uiState.update { ui ->
+          ui.copy(workout = ui.workout.copy(customPlans = customList))
+        }
+      }
+    }
+    viewModelScope.launch {
+      prefsRepo.workoutRecordsFlow.collect { recordsList ->
+        _uiState.update { ui ->
+          ui.copy(workout = ui.workout.copy(workoutRecords = recordsList))
         }
       }
     }
@@ -287,6 +333,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
               }
             }
           }
+          ProductivitySubMode.HISTORY -> {}
         }
       }
       PodScreen.SETTINGS -> {
@@ -345,6 +392,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
             }
           }
           ProductivitySubMode.FOCUS -> toggleFocusTimer()
+          ProductivitySubMode.HISTORY -> {}
         }
       }
       PodScreen.SETTINGS -> {
@@ -366,10 +414,10 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
       }
       PodScreen.OUTDOOR_LAB -> onWheelStep(-1)
       PodScreen.PRODUCTIVITY -> {
-        setProductivitySubMode(
-          if (state.productivitySubMode == ProductivitySubMode.WORKOUT) ProductivitySubMode.FOCUS
-          else ProductivitySubMode.WORKOUT
-        )
+        val modes = ProductivitySubMode.entries
+        val curIdx = modes.indexOf(state.productivitySubMode)
+        val nextIdx = (curIdx - 1 + modes.size) % modes.size
+        setProductivitySubMode(modes[nextIdx])
       }
       PodScreen.SETTINGS -> {
         triggerFeedback()
@@ -390,10 +438,10 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
       }
       PodScreen.OUTDOOR_LAB -> onWheelStep(1)
       PodScreen.PRODUCTIVITY -> {
-        setProductivitySubMode(
-          if (state.productivitySubMode == ProductivitySubMode.WORKOUT) ProductivitySubMode.FOCUS
-          else ProductivitySubMode.WORKOUT
-        )
+        val modes = ProductivitySubMode.entries
+        val curIdx = modes.indexOf(state.productivitySubMode)
+        val nextIdx = (curIdx + 1) % modes.size
+        setProductivitySubMode(modes[nextIdx])
       }
       PodScreen.SETTINGS -> {
         triggerFeedback()
@@ -437,6 +485,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
         when (state.productivitySubMode) {
           ProductivitySubMode.WORKOUT -> toggleWorkoutTimer()
           ProductivitySubMode.FOCUS -> toggleFocusTimer()
+          ProductivitySubMode.HISTORY -> {}
         }
       }
       PodScreen.SETTINGS -> {
@@ -646,12 +695,134 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
     }
   }
 
-  // --- Productivity: Workout Interval & Focus Timer ---
+  // --- Productivity: Workout Interval, Focus & Health Training ---
+
+  fun setProductivityTab(tab: ProductivityTab) {
+    if (_uiState.value.productivityTab != tab) {
+      triggerFeedback()
+      _uiState.update { it.copy(productivityTab = tab) }
+    }
+  }
 
   fun setProductivitySubMode(mode: ProductivitySubMode) {
     if (_uiState.value.productivitySubMode != mode) {
       triggerFeedback()
       _uiState.update { it.copy(productivitySubMode = mode) }
+    }
+  }
+
+  fun toggleHealthTimer() {
+    triggerFeedback()
+    if (_uiState.value.health.isRunning) {
+      pauseHealthTimer()
+    } else {
+      startOrResumeHealthTimer()
+    }
+  }
+
+  private fun startOrResumeHealthTimer() {
+    val h = _uiState.value.health
+    val startRemaining = if (h.isCompleted || h.remainingSeconds <= 0) 120 else h.remainingSeconds
+    _uiState.update {
+      it.copy(
+        health =
+          it.health.copy(
+            remainingSeconds = startRemaining,
+            isRunning = true,
+            isCompleted = false,
+          )
+      )
+    }
+
+    healthJob?.cancel()
+    healthJob =
+      viewModelScope.launch {
+        while (isActive) {
+          delay(1000L)
+          val state = _uiState.value.health
+          if (!state.isRunning) break
+
+          val nextSec = state.remainingSeconds - 1
+          val elapsedSec = 120 - nextSec
+
+          if (nextSec <= 0) {
+            audioEngine.playTimerCue(TimerCue.COMPLETE)
+            _uiState.update {
+              it.copy(
+                health =
+                  it.health.copy(
+                    remainingSeconds = 0,
+                    isRunning = false,
+                    isCompleted = true,
+                    phase = HealthRhythmPhase.COMPLETED,
+                    motivationalText = "🎉 太棒了！2分钟健康律动圆满完成！",
+                  )
+              )
+            }
+            break
+          }
+
+          val (stageName, cycleLen, squeezeLen) =
+            when {
+              elapsedSec < 30 -> Triple("预热复苏", 8, 4)
+              elapsedSec < 70 -> Triple("节奏提升", 6, 3)
+              elapsedSec < 100 -> Triple("快速提拉", 3, 2)
+              else -> Triple("终极持久", 7, 5)
+            }
+
+          val cyclePos = elapsedSec % cycleLen
+          val isSqueeze = cyclePos < squeezeLen
+          val phase = if (isSqueeze) HealthRhythmPhase.SQUEEZE else HealthRhythmPhase.RELAX
+          val actionRemaining = if (isSqueeze) squeezeLen - cyclePos else cycleLen - cyclePos
+
+          if (cyclePos == 0) {
+            audioEngine.playTimerCue(TimerCue.WORK_START)
+          } else if (cyclePos == squeezeLen) {
+            audioEngine.playTimerCue(TimerCue.REST_START)
+          }
+
+          val motive =
+            when {
+              elapsedSec < 15 -> "吸气准备，随圆环律动隐形锻炼..."
+              elapsedSec < 30 -> "保持呼吸顺畅，体表无痕优雅健身..."
+              elapsedSec < 45 -> "节奏非常棒！盆底肌肉力量正在激活..."
+              elapsedSec < 60 -> "坚持过半！隐形锻炼，随时随地守护健康..."
+              elapsedSec < 75 -> "保持律动发力，享受掌控身体的自信..."
+              elapsedSec < 90 -> "进入快速提拉模式！跟紧节奏快收快放..."
+              elapsedSec < 105 -> "胜利在望！最后冲刺，坚持就是胜利..."
+              else -> "最后持久蓄力，挑战极限！加油！"
+            }
+
+          _uiState.update {
+            it.copy(
+              health =
+                it.health.copy(
+                  remainingSeconds = nextSec,
+                  phase = phase,
+                  actionRemainingSeconds = actionRemaining,
+                  currentStageName = stageName,
+                  motivationalText = motive,
+                )
+            )
+          }
+        }
+      }
+  }
+
+  fun pauseHealthTimer() {
+    healthJob?.cancel()
+    healthJob = null
+    _uiState.update { it.copy(health = it.health.copy(isRunning = false)) }
+  }
+
+  fun resetHealthTimer() {
+    triggerFeedback()
+    healthJob?.cancel()
+    healthJob = null
+    _uiState.update {
+      it.copy(
+        health = HealthTimerUiState()
+      )
     }
   }
 
@@ -691,6 +862,60 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
       )
     }
     viewModelScope.launch { prefsRepo.setWorkoutConfig(work, rest, rounds) }
+  }
+
+  fun saveCurrentWorkoutPlan(name: String) {
+    triggerFeedback()
+    val w = _uiState.value.workout
+    val planName = name.ifBlank { "训练 ${w.workSeconds}s/${w.restSeconds}s × ${w.totalRounds}组" }
+    val plan =
+      WorkoutPlan(
+        name = planName,
+        workSeconds = w.workSeconds,
+        restSeconds = w.restSeconds,
+        totalRounds = w.totalRounds,
+        isCustom = true,
+      )
+    _uiState.update { it.copy(workout = it.workout.copy(currentPlanName = planName)) }
+    viewModelScope.launch {
+      prefsRepo.saveCustomWorkoutPlan(plan, _uiState.value.workout.customPlans)
+    }
+  }
+
+  fun deleteWorkoutPlan(planId: String) {
+    triggerFeedback()
+    viewModelScope.launch {
+      prefsRepo.deleteCustomWorkoutPlan(planId, _uiState.value.workout.customPlans)
+    }
+  }
+
+  fun applyWorkoutPlan(plan: WorkoutPlan) {
+    triggerFeedback()
+    workoutJob?.cancel()
+    _uiState.update {
+      it.copy(
+        workout =
+          it.workout.copy(
+            workSeconds = plan.workSeconds,
+            restSeconds = plan.restSeconds,
+            totalRounds = plan.totalRounds,
+            currentRound = 1,
+            phase = WorkoutPhase.IDLE,
+            remainingSeconds = plan.workSeconds,
+            isRunning = false,
+            totalElapsedSeconds = 0,
+            currentPlanName = plan.name,
+          )
+      )
+    }
+    viewModelScope.launch { prefsRepo.setWorkoutConfig(plan.workSeconds, plan.restSeconds, plan.totalRounds) }
+  }
+
+  fun clearWorkoutRecords() {
+    triggerFeedback()
+    viewModelScope.launch {
+      prefsRepo.clearWorkoutRecords()
+    }
   }
 
   fun applyWorkoutPreset(workSec: Int, restSec: Int, rounds: Int) {
@@ -787,6 +1012,14 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
               WorkoutPhase.WORK -> {
                 if (w.currentRound >= w.totalRounds) {
                   audioEngine.playTimerCue(TimerCue.COMPLETE)
+                  val record =
+                    WorkoutRecord(
+                      planName = w.currentPlanName.ifBlank { "${w.workSeconds}s/${w.restSeconds}s ${w.totalRounds}组" },
+                      workSeconds = w.workSeconds,
+                      restSeconds = w.restSeconds,
+                      totalRounds = w.totalRounds,
+                      totalElapsedSeconds = nextElapsed,
+                    )
                   _uiState.update {
                     it.copy(
                       workout =
@@ -797,6 +1030,9 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
                           totalElapsedSeconds = nextElapsed,
                         )
                     )
+                  }
+                  viewModelScope.launch {
+                    prefsRepo.addWorkoutRecord(record, _uiState.value.workout.workoutRecords)
                   }
                   break
                 } else {
@@ -996,6 +1232,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
     metronomeJob?.cancel()
     workoutJob?.cancel()
     focusJob?.cancel()
+    healthJob?.cancel()
     outdoorManager.stopLocationUpdates()
     outdoorManager.stopSensors()
     audioEngine.release()
