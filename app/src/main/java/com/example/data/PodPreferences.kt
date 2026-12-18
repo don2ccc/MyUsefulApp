@@ -1,0 +1,85 @@
+package com.example.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.example.ui.theme.ShellFinish
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.podDataStore by preferencesDataStore(name = "pocketpod_prefs")
+
+data class PodSettingsState(
+  val shellFinish: ShellFinish = ShellFinish.WHITE,
+  val wheelClickSound: Boolean = true,
+  val hapticsEnabled: Boolean = true,
+  val a4ReferenceHz: Int = 440,
+  val workoutWorkSeconds: Int = 45,
+  val workoutRestSeconds: Int = 15,
+  val workoutRounds: Int = 6,
+  val focusMinutes: Int = 25,
+)
+
+class PodPreferencesRepository(private val context: Context) {
+
+  private object Keys {
+    val SHELL_FINISH = stringPreferencesKey("shell_finish")
+    val WHEEL_CLICK_SOUND = booleanPreferencesKey("wheel_click_sound")
+    val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
+    val A4_REFERENCE_HZ = intPreferencesKey("a4_reference_hz")
+    val WORKOUT_WORK_SEC = intPreferencesKey("workout_work_sec")
+    val WORKOUT_REST_SEC = intPreferencesKey("workout_rest_sec")
+    val WORKOUT_ROUNDS = intPreferencesKey("workout_rounds")
+    val FOCUS_MINUTES = intPreferencesKey("focus_minutes")
+  }
+
+  val settingsFlow: Flow<PodSettingsState> =
+    context.podDataStore.data.map { prefs ->
+      val finish =
+        runCatching {
+            ShellFinish.valueOf(prefs[Keys.SHELL_FINISH] ?: ShellFinish.WHITE.name)
+          }
+          .getOrDefault(ShellFinish.WHITE)
+      PodSettingsState(
+        shellFinish = finish,
+        wheelClickSound = prefs[Keys.WHEEL_CLICK_SOUND] ?: true,
+        hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
+        a4ReferenceHz = (prefs[Keys.A4_REFERENCE_HZ] ?: 440).coerceIn(432, 446),
+        workoutWorkSeconds = (prefs[Keys.WORKOUT_WORK_SEC] ?: 45).coerceIn(10, 300),
+        workoutRestSeconds = (prefs[Keys.WORKOUT_REST_SEC] ?: 15).coerceIn(5, 180),
+        workoutRounds = (prefs[Keys.WORKOUT_ROUNDS] ?: 6).coerceIn(1, 30),
+        focusMinutes = (prefs[Keys.FOCUS_MINUTES] ?: 25).coerceIn(1, 90),
+      )
+    }
+
+  suspend fun setShellFinish(finish: ShellFinish) {
+    context.podDataStore.edit { it[Keys.SHELL_FINISH] = finish.name }
+  }
+
+  suspend fun setWheelClickSound(enabled: Boolean) {
+    context.podDataStore.edit { it[Keys.WHEEL_CLICK_SOUND] = enabled }
+  }
+
+  suspend fun setHapticsEnabled(enabled: Boolean) {
+    context.podDataStore.edit { it[Keys.HAPTICS_ENABLED] = enabled }
+  }
+
+  suspend fun setA4ReferenceHz(hz: Int) {
+    context.podDataStore.edit { it[Keys.A4_REFERENCE_HZ] = hz.coerceIn(432, 446) }
+  }
+
+  suspend fun setWorkoutConfig(workSec: Int, restSec: Int, rounds: Int) {
+    context.podDataStore.edit {
+      it[Keys.WORKOUT_WORK_SEC] = workSec.coerceIn(10, 300)
+      it[Keys.WORKOUT_REST_SEC] = restSec.coerceIn(5, 180)
+      it[Keys.WORKOUT_ROUNDS] = rounds.coerceIn(1, 30)
+    }
+  }
+
+  suspend fun setFocusMinutes(minutes: Int) {
+    context.podDataStore.edit { it[Keys.FOCUS_MINUTES] = minutes.coerceIn(1, 90) }
+  }
+}
