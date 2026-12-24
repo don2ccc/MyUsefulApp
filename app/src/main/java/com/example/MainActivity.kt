@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -29,6 +30,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -37,6 +39,8 @@ import com.example.ui.components.PodMainMenuScreen
 import com.example.ui.components.PodSettingsScreen
 import com.example.ui.screens.ArMeasureScreen
 import com.example.ui.screens.CarCareScreen
+import com.example.ui.screens.FullscreenLedMarqueeOverlay
+import com.example.ui.screens.LifeProgressScreen
 import com.example.ui.screens.MagneticDetectorScreen
 import com.example.ui.screens.MusicStudioScreen
 import com.example.ui.screens.OutdoorLabScreen
@@ -46,14 +50,30 @@ import com.example.ui.theme.LocalPodPalette
 import com.example.ui.theme.PocketPodTheme
 import com.example.viewmodel.PocketPodViewModel
 import com.example.viewmodel.PodScreen
+import com.example.widget.LifeProgressWidgetProvider
 
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
+    val vm = ViewModelProvider(this)[PocketPodViewModel::class.java]
+    handleWidgetIntent(intent, vm)
     setContent {
-      val viewModel: PocketPodViewModel = viewModel()
-      PocketPodApp(viewModel = viewModel)
+      PocketPodApp(viewModel = vm)
+    }
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    val vm = ViewModelProvider(this)[PocketPodViewModel::class.java]
+    handleWidgetIntent(intent, vm)
+  }
+
+  private fun handleWidgetIntent(intent: Intent?, vm: PocketPodViewModel) {
+    val target = intent?.getStringExtra(LifeProgressWidgetProvider.EXTRA_OPEN_SCREEN)
+    if (target == LifeProgressWidgetProvider.TARGET_LIFE_PROGRESS) {
+      vm.openScreen(PodScreen.LIFE_PROGRESS)
     }
   }
 }
@@ -248,7 +268,10 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
               PodScreen.SOCIAL_PARTY ->
                 SocialPartyScreen(
                   state = uiState.socialParty,
+                  ledConfig = settings.ledConfig,
                   onSelectTab = viewModel::setSocialTab,
+                  onUpdateLedConfig = viewModel::saveLedMarqueeConfig,
+                  onLaunchLedFullscreen = { viewModel.setLedFullscreen(true) },
                   onSetDiceCount = viewModel::setDiceCount,
                   onToggleDiceStealth = viewModel::toggleDiceStealth,
                   onRevealDice = viewModel::revealDice,
@@ -256,6 +279,11 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
                   onSpinBottle = viewModel::spinBottle,
                   onResetBomb = viewModel::resetNumberBomb,
                   onSubmitBombGuess = viewModel::submitBombGuess,
+                )
+              PodScreen.LIFE_PROGRESS ->
+                LifeProgressScreen(
+                  config = settings.lifeConfig,
+                  onSaveConfig = viewModel::saveLifeProgressConfig,
                 )
               PodScreen.SETTINGS ->
                 PodSettingsScreen(
@@ -270,6 +298,14 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
             }
           }
         }
+      }
+
+      if (uiState.socialParty.isLedFullscreen) {
+        FullscreenLedMarqueeOverlay(
+          config = settings.ledConfig,
+          onUpdateConfig = viewModel::saveLedMarqueeConfig,
+          onExit = { viewModel.setLedFullscreen(false) },
+        )
       }
     }
   }

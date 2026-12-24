@@ -12,6 +12,7 @@ import com.example.audio.TimerCue
 import com.example.data.CarCareDatabase
 import com.example.data.CarCareRepository
 import com.example.data.CarMaintenanceLogEntity
+import com.example.data.LifeProgressConfig
 import com.example.data.LocationWaypointRecord
 import com.example.data.PodPreferencesRepository
 import com.example.data.PodSettingsState
@@ -24,8 +25,10 @@ import com.example.sensors.MagneticFieldMath
 import com.example.sensors.OutdoorTelemetryManager
 import com.example.sensors.OutdoorTelemetryState
 import com.example.social.BombGuessOutcome
+import com.example.social.LedMarqueeConfig
 import com.example.social.SocialPartyMath
 import com.example.ui.theme.ShellFinish
+import com.example.widget.LifeProgressWidgetProvider
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,6 +49,7 @@ enum class PodScreen(val title: String, val badge: String) {
   MAGNET_DETECTOR("磁场探测", "MAG"),
   CAR_CARE("爱车养护", "AUTO"),
   SOCIAL_PARTY("社交场合", "PARTY"),
+  LIFE_PROGRESS("人生进度", "LIFE"),
   SETTINGS("机身设置", "SETUP"),
 }
 
@@ -183,13 +187,15 @@ data class CarCareUiState(
 }
 
 enum class SocialPartyTab(val label: String) {
-  DICE("摇骰子"),
-  BOTTLE("转瓶指人"),
-  BOMB("数字炸弹"),
+  LED("弹幕"),
+  DICE("骰子"),
+  BOTTLE("转瓶"),
+  BOMB("炸弹"),
 }
 
 data class SocialPartyUiState(
-  val activeTab: SocialPartyTab = SocialPartyTab.DICE,
+  val activeTab: SocialPartyTab = SocialPartyTab.LED,
+  val isLedFullscreen: Boolean = false,
   val diceCount: Int = 2,
   val diceValues: List<Int> = listOf(6, 1),
   val isRollingDice: Boolean = false,
@@ -391,7 +397,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
   }
 
   fun selectMainMenuIndex(index: Int) {
-    val clamped = index.coerceIn(0, 5)
+    val clamped = index.coerceIn(0, 7)
     if (clamped != _uiState.value.mainMenuIndex) {
       triggerFeedback()
       _uiState.update { it.copy(mainMenuIndex = clamped) }
@@ -405,7 +411,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
     val state = _uiState.value
     when (state.currentScreen) {
       PodScreen.MAIN_MENU -> {
-        val next = (state.mainMenuIndex + delta).coerceIn(0, 5)
+        val next = (state.mainMenuIndex + delta).coerceIn(0, 7)
         if (next != state.mainMenuIndex) {
           triggerFeedback()
           _uiState.update { it.copy(mainMenuIndex = next) }
@@ -473,6 +479,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
       }
       PodScreen.CAR_CARE -> {}
       PodScreen.SOCIAL_PARTY -> {}
+      PodScreen.LIFE_PROGRESS -> {}
       PodScreen.SETTINGS -> {
         val next = (state.settingsIndex + delta).coerceIn(0, 3)
         if (next != state.settingsIndex) {
@@ -496,6 +503,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
             4 -> PodScreen.MAGNET_DETECTOR
             5 -> PodScreen.CAR_CARE
             6 -> PodScreen.SOCIAL_PARTY
+            7 -> PodScreen.LIFE_PROGRESS
             else -> PodScreen.SETTINGS
           }
         openScreen(target)
@@ -548,11 +556,13 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
       PodScreen.CAR_CARE -> {}
       PodScreen.SOCIAL_PARTY -> {
         when (state.socialParty.activeTab) {
+          SocialPartyTab.LED -> setLedFullscreen(!state.socialParty.isLedFullscreen)
           SocialPartyTab.DICE -> rollDice()
           SocialPartyTab.BOTTLE -> spinBottle()
           SocialPartyTab.BOMB -> {}
         }
       }
+      PodScreen.LIFE_PROGRESS -> {}
       PodScreen.SETTINGS -> {
         triggerFeedback()
         cycleSelectedSetting(1)
@@ -589,6 +599,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
         val curIdx = tabs.indexOf(state.socialParty.activeTab)
         setSocialTab(tabs[(curIdx - 1 + tabs.size) % tabs.size])
       }
+      PodScreen.LIFE_PROGRESS -> {}
       PodScreen.SETTINGS -> {
         triggerFeedback()
         cycleSelectedSetting(-1)
@@ -625,6 +636,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
         val curIdx = tabs.indexOf(state.socialParty.activeTab)
         setSocialTab(tabs[(curIdx + 1) % tabs.size])
       }
+      PodScreen.LIFE_PROGRESS -> {}
       PodScreen.SETTINGS -> {
         triggerFeedback()
         cycleSelectedSetting(1)
@@ -681,6 +693,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
       }
       PodScreen.CAR_CARE -> {}
       PodScreen.SOCIAL_PARTY -> {}
+      PodScreen.LIFE_PROGRESS -> {}
       PodScreen.SETTINGS -> {
         triggerFeedback()
         cycleSelectedSetting(1)
@@ -1739,6 +1752,28 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
           )
         }
       }
+    }
+  }
+
+  // --- LED Marquee & Life Progress ---
+
+  fun saveLedMarqueeConfig(config: LedMarqueeConfig) {
+    viewModelScope.launch {
+      prefsRepo.saveLedMarqueeConfig(config)
+    }
+  }
+
+  fun setLedFullscreen(active: Boolean) {
+    triggerFeedback()
+    _uiState.update {
+      it.copy(socialParty = it.socialParty.copy(isLedFullscreen = active))
+    }
+  }
+
+  fun saveLifeProgressConfig(config: LifeProgressConfig) {
+    viewModelScope.launch {
+      prefsRepo.saveLifeProgressConfig(config)
+      LifeProgressWidgetProvider.updateAllWidgets(getApplication())
     }
   }
 

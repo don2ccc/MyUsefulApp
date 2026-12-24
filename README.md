@@ -3,7 +3,7 @@
 [中文](#中文) · [English](#english)
 
 > 一款纯绿色、无广告、无内购的 Android 多功能随身工具箱。
-> 一个 App，集齐**音乐助手（调音/节拍器）**、**户外助手（GNSS/指南针/航点簿）**、**锻炼助手（HIIT/提肛律动/专注）**、**AR 测距仪**、**磁场探测**、**爱车养护**以及**社交场合小游戏**。
+> 一个 App，集齐**音乐助手（调音/节拍器）**、**户外助手（GNSS/指南针/航点簿）**、**锻炼助手（HIIT/提肛律动/专注）**、**AR 测距仪**、**磁场探测**、**爱车养护**、**社交场合（手持弹幕/聚会游戏）**以及**人生进度条（黑白极简桌面微件）**。
 
 **核心特点 / Core Highlights**
 
@@ -28,7 +28,7 @@
 
 ### 首页与机身个性化
 
-- **极简无干扰主页**：去掉了多余的底部导航栏与重复的时间/电量显示，设置按钮收纳于右上角；Bento 网格卡片直达 7 大工具模块。
+- **极简无干扰主页**：去掉了多余的底部导航栏与重复的时间/电量显示，设置按钮收纳于右上角；Bento 网格卡片直达 8 大工具模块。
 - **长按编辑个人标语**：主界面顶部的欢迎语/标语支持**长按**就地变为可编辑输入框，输入完成后点击页面任意其他位置即可自动保存。
 - **多款机身材质皮肤**：支持在「机身设置」中切换**经典纯白**、**经典阳极银**、**暖沙钛金**与**深空黑铝制**外观，并可自定义按键音效、触觉震动反馈与 `A4` 基准音高（`432–446 Hz`）。
 
@@ -76,11 +76,21 @@
 - **维保档案时间轴**：完整记录每次更换了什么配件、服务日期、当时里程、维修门店（自动提取常用门店快捷标签）、费用与质保备注，支持关键词与分类快速检索。
 - **养车账单洞察**：自动汇总累计维保支出、各分类花费占比，并推算单公里维保成本（`¥/km`）。
 
-#### 07 · 社交场合（聚会小游戏）
+#### 07 · 社交场合（手持弹幕 & 聚会游戏）
 
+- **LED 手持弹幕（极简纯黑版）**：
+  - 专为接机、演唱会、嘈杂酒吧交流或行车提示后车/路人设计，**纯黑（`#000000`）底高对比大字滚动，零广告秒开**。
+  - 支持 **LED 点阵 / 高清大字**切换、5 种高对比灯色（纯白/琥珀/莹绿/冰蓝/炽红）、4 档滚动速度与静止居中、3 档字体大小及**醒目闪烁**开关。
+  - 内置「全屏横屏举牌」90° 强制横置铺满模式（无视系统竖屏锁）与屏幕常亮，轻触屏幕呼出极简暂停/退出悬浮控制。
 - **摇骰子**：支持 **1 颗 / 2 颗**自由切换，基于系统 `SecureRandom` 生成无偏纯随机点数，配有翻滚动画、仿真敲击音效与历史记录条；支持**「盖盅隐藏」模式**，摇完先扣住骰盅、点击再揭晓，适合玩吹牛或猜点数。
 - **转瓶指人**：手机平放桌面一按即转，指针平滑减速随机停在某位朋友方向，用来决定谁买单、谁先出牌或玩真心话大冒险。
 - **数字炸弹**：支持 `1~50 / 100 / 300` 区间预设，朋友们轮流报数，安全范围实时收窄，踩中隐藏炸弹时触发震动与音效。
+
+#### 08 · 人生进度（黑白极简进度条 & 桌面小组件）
+
+- **纯本地时间流逝计算**：设定出生日期与预估寿命后，实时精确计算**今日已过**、**今年已过**（自动适配平闰年）与**人生已过**百分比、已走过天数/周数及剩余岁月。
+- **黑白极简美学卡片**：支持白底黑条与纯黑反色两套高对比极简主题，内置「人生百年方阵（1 格 = 1 年）」视图与可选的主菜单首页置顶开关。
+- **Android 手机桌面原生微件**：支持一键添加或从桌面微件库添加 `Marmot Kit · 人生进度条` 到手机桌面，并可自由切换在桌面显示「三合一 / 仅今日 / 仅今年 / 仅人生」。
 
 ### 纯绿色承诺
 
@@ -184,11 +194,17 @@ A unified 4-tab layout with centered progress rings:
 - **Searchable Service Timeline**: Log parts replaced, service date, odometer, shop location (with quick reuse of previous shops), cost, and warranty notes.
 - **Expense Insights**: Calculates cumulative spending, category breakdown, and cost per kilometer (`¥/km`).
 
-#### 07 · Social Party Tools
+#### 07 · Social Party & Live Signage
 
+- **Minimalist LED Marquee**: Zero-ad, instant-launch `#000000` black banner for airport pickups, concerts, noisy bars, or quick roadside/rear-car messages. Toggle between **LED Dot Matrix** and **Crisp Bold** styles, 5 high-contrast colors, scroll speeds/static mode, blink alert, quick preset phrases, and one-tap **90° Landscape Fullscreen Signboard** with wake-lock.
 - **Dice Roller**: Toggle between **1 or 2 dice** powered by `SecureRandom` for unbiased rolls, complete with tumbling animation, wooden knock audio, roll history, and an optional **Covered Cup (Stealth)** mode that hides results until tapped open.
 - **Spin the Pointer**: Lay the phone flat on a table and spin the decelerating pointer to randomly pick someone in the group.
 - **Number Bomb**: Pick a `1~50 / 100 / 300` range, pass the phone around as players narrow the safe bounds, and watch out for the hidden bomb number.
+
+#### 08 · Life Progress Bar & Home Screen Widget
+
+- **100% Local Calculation**: Set your birth date and expected lifespan to track live percentages for **Today**, **This Year** (leap-year aware), and **Life**, plus days/weeks lived and a collapsible year-by-year **Memento Grid**.
+- **Monochrome Home Screen Widget**: Switch between light-on-white and white-on-black minimalist bars, optionally pin the bar inside Marmot Kit's home screen, or pin the native **Marmot Kit Life Progress** AppWidget directly onto your Android launcher.
 
 ### Privacy & Green-Software Promise
 

@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Settings
@@ -86,7 +87,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.PodSettingsState
+import com.example.life.LifeProgressMath
 import com.example.sensors.OutdoorTelemetryState
+import com.example.ui.screens.MonochromeLifeBarCard
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.LocalPodPalette
 import com.example.ui.theme.ShellFinish
@@ -408,8 +411,33 @@ fun PodMainMenuScreen(
         }
       }
 
-    // 5 Core Tools in Asymmetric Bento Grid (Settings lives in Top-Right Header)
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      // Optional Pinned Minimalist Monochrome Life Progress Bar
+      val lifeSnapshot =
+        remember(
+          settings.lifeConfig.birthYear,
+          settings.lifeConfig.birthMonth,
+          settings.lifeConfig.birthDay,
+          settings.lifeConfig.expectedLifespanYears,
+        ) {
+          LifeProgressMath.computeSnapshot(
+            birthYear = settings.lifeConfig.birthYear,
+            birthMonth = settings.lifeConfig.birthMonth,
+            birthDay = settings.lifeConfig.birthDay,
+            expectedLifespanYears = settings.lifeConfig.expectedLifespanYears,
+          )
+        }
+
+      if (settings.lifeConfig.pinOnHome) {
+        MonochromeLifeBarCard(
+          config = settings.lifeConfig,
+          snapshot = lifeSnapshot,
+          onClickCard = { onOpenScreen(PodScreen.LIFE_PROGRESS) },
+          modifier = Modifier.fillMaxWidth().testTag("home_pinned_life_bar"),
+        )
+      }
+
+      // 8 Core Tools in Balanced 4x2 Bento Grid (Settings lives in Top-Right Header)
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
       // 01: Music
       BentoMenuCard(
         title = "音乐助手",
@@ -494,65 +522,48 @@ fun PodMainMenuScreen(
       )
     }
 
-    // 07: Social Party Tools (Full-Width Featured Bento Card)
-    val partyColor = Color(0xFFA66B6B) // Muted Morandi Rose-Terracotta
-    Surface(
-      color = palette.lcdSurface,
-      shape = RoundedCornerShape(16.dp),
-      modifier =
-        Modifier.fillMaxWidth()
-          .clip(RoundedCornerShape(16.dp))
-          .clickable { onOpenScreen(PodScreen.SOCIAL_PARTY) }
-          .testTag("menu_social_party_card"),
-    ) {
-      Row(
-        modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-      ) {
-        Box(
-          modifier =
-            Modifier.size(40.dp)
-              .clip(RoundedCornerShape(12.dp))
-              .background(partyColor.copy(alpha = 0.16f)),
-          contentAlignment = Alignment.Center,
+      // 07: Social Party & 08: Life Progress (Balanced 4th Bento Row)
+      val partyColor = Color(0xFFA66B6B) // Muted Morandi Rose-Terracotta
+      val lifeColor = if (palette.isDarkLcd) Color(0xFFD4D4D8) else Color(0xFF18181B) // Minimalist Obsidian Ink
+      val lifeSummarySnapshot =
+        remember(
+          settings.lifeConfig.birthYear,
+          settings.lifeConfig.birthMonth,
+          settings.lifeConfig.birthDay,
+          settings.lifeConfig.expectedLifespanYears,
         ) {
-          Icon(
-            imageVector = Icons.Rounded.Casino,
-            contentDescription = null,
-            tint = partyColor,
-            modifier = Modifier.size(22.dp),
+          LifeProgressMath.computeSnapshot(
+            birthYear = settings.lifeConfig.birthYear,
+            birthMonth = settings.lifeConfig.birthMonth,
+            birthDay = settings.lifeConfig.birthDay,
+            expectedLifespanYears = settings.lifeConfig.expectedLifespanYears,
           )
         }
-        Column(modifier = Modifier.weight(1f)) {
-          Text(
-            text = "社交场合",
-            style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.5.sp, fontWeight = FontWeight.Bold),
-            color = palette.lcdTextPrimary,
-          )
-          Text(
-            text = "摇骰子 · 转瓶指人 · 数字炸弹",
-            style = MaterialTheme.typography.labelSmall,
-            color = palette.lcdTextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
-        Box(
-          modifier =
-            Modifier.clip(RoundedCornerShape(8.dp))
-              .background(partyColor.copy(alpha = 0.14f))
-              .padding(horizontal = 8.dp, vertical = 4.dp)
-        ) {
-          Text(
-            text = "07 · PARTY",
-            style = TabularSmallStyle.copy(fontSize = 10.5.sp, fontWeight = FontWeight.Bold),
-            color = partyColor,
-          )
-        }
+
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        BentoMenuCard(
+          title = "社交场合",
+          subtitle = "弹幕 · 骰子 · 转瓶 · 炸弹",
+          code = "07 · PARTY",
+          icon = Icons.Rounded.Casino,
+          accentColor = partyColor,
+          badgeText = "4 项工具",
+          onClick = { onOpenScreen(PodScreen.SOCIAL_PARTY) },
+          modifier = Modifier.weight(1f).testTag("menu_social_party_card"),
+        )
+
+        BentoMenuCard(
+          title = "人生进度",
+          subtitle = "今日 · 今年 · 寿命刻度",
+          code = "08 · LIFE",
+          icon = Icons.Rounded.HourglassTop,
+          accentColor = lifeColor,
+          badgeText = "已过 ${lifeSummarySnapshot.lifePercentText}",
+          onClick = { onOpenScreen(PodScreen.LIFE_PROGRESS) },
+          modifier = Modifier.weight(1f).testTag("menu_life_progress_card"),
+        )
       }
     }
-  }
   }
 }
 

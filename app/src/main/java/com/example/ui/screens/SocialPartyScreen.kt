@@ -81,7 +81,10 @@ import com.example.viewmodel.SocialPartyUiState
 @Composable
 fun SocialPartyScreen(
   state: SocialPartyUiState,
+  ledConfig: com.example.social.LedMarqueeConfig,
   onSelectTab: (SocialPartyTab) -> Unit,
+  onUpdateLedConfig: (com.example.social.LedMarqueeConfig) -> Unit,
+  onLaunchLedFullscreen: () -> Unit,
   onSetDiceCount: (Int) -> Unit,
   onToggleDiceStealth: () -> Unit,
   onRevealDice: () -> Unit,
@@ -96,7 +99,7 @@ fun SocialPartyScreen(
     modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp),
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    // 3-Pill Submode Switcher
+    // 4-Pill Submode Switcher (48.dp touch target height)
     Row(
       modifier =
         Modifier.fillMaxWidth()
@@ -111,7 +114,7 @@ fun SocialPartyScreen(
         Box(
           modifier =
             Modifier.weight(1f)
-              .height(40.dp)
+              .height(48.dp)
               .clip(RoundedCornerShape(10.dp))
               .background(if (selected) palette.accentPrimary else Color.Transparent)
               .clickable { onSelectTab(tab) }
@@ -135,6 +138,12 @@ fun SocialPartyScreen(
       modifier = Modifier.weight(1f).fillMaxWidth(),
     ) { activeTab ->
       when (activeTab) {
+        SocialPartyTab.LED ->
+          LedMarqueeControlTab(
+            config = ledConfig,
+            onUpdateConfig = onUpdateLedConfig,
+            onLaunchFullscreen = onLaunchLedFullscreen,
+          )
         SocialPartyTab.DICE ->
           DiceRollerTabContent(
             state = state,

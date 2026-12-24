@@ -53,4 +53,6 @@
     <string name="mag_reset_peak">重置峰值</string>
     <string name="mag_audio_cue">盖革提示音</string>
     <string name="mag_haptic_cue">震动脉冲</string>
+    <string name="life_widget_label">Marmot Kit · 人生进度条</string>
+    <string name="life_widget_description">极简黑白风格桌面今日、今年与预估寿命进度条，纯本地计算。</string>
 </resources>
