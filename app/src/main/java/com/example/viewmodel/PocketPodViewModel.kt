@@ -33,6 +33,7 @@ enum class PodScreen(val title: String, val badge: String) {
   MUSIC_STUDIO("音乐助手", "AUDIO"),
   OUTDOOR_LAB("户外助手", "GNSS"),
   PRODUCTIVITY("锻炼助手", "WORKOUT"),
+  AR_MEASURE("AR 测距仪", "AR"),
   SETTINGS("机身设置", "SETUP"),
 }
 
@@ -271,7 +272,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
   }
 
   fun selectMainMenuIndex(index: Int) {
-    val clamped = index.coerceIn(0, 3)
+    val clamped = index.coerceIn(0, 4)
     if (clamped != _uiState.value.mainMenuIndex) {
       triggerFeedback()
       _uiState.update { it.copy(mainMenuIndex = clamped) }
@@ -285,7 +286,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
     val state = _uiState.value
     when (state.currentScreen) {
       PodScreen.MAIN_MENU -> {
-        val next = (state.mainMenuIndex + delta).coerceIn(0, 3)
+        val next = (state.mainMenuIndex + delta).coerceIn(0, 4)
         if (next != state.mainMenuIndex) {
           triggerFeedback()
           _uiState.update { it.copy(mainMenuIndex = next) }
@@ -346,6 +347,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
           ProductivitySubMode.HISTORY -> {}
         }
       }
+      PodScreen.AR_MEASURE -> {}
       PodScreen.SETTINGS -> {
         val next = (state.settingsIndex + delta).coerceIn(0, 3)
         if (next != state.settingsIndex) {
@@ -365,6 +367,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
             0 -> PodScreen.MUSIC_STUDIO
             1 -> PodScreen.OUTDOOR_LAB
             2 -> PodScreen.PRODUCTIVITY
+            3 -> PodScreen.AR_MEASURE
             else -> PodScreen.SETTINGS
           }
         openScreen(target)
@@ -409,6 +412,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
           }
         }
       }
+      PodScreen.AR_MEASURE -> {}
       PodScreen.SETTINGS -> {
         triggerFeedback()
         cycleSelectedSetting(1)
@@ -433,6 +437,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
         val nextIdx = (curIdx - 1 + modes.size) % modes.size
         setProductivitySubMode(modes[nextIdx])
       }
+      PodScreen.AR_MEASURE -> {}
       PodScreen.SETTINGS -> {
         triggerFeedback()
         cycleSelectedSetting(-1)
@@ -457,6 +462,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
         val nextIdx = (curIdx + 1) % modes.size
         setProductivitySubMode(modes[nextIdx])
       }
+      PodScreen.AR_MEASURE -> {}
       PodScreen.SETTINGS -> {
         triggerFeedback()
         cycleSelectedSetting(1)
@@ -506,6 +512,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
           }
         }
       }
+      PodScreen.AR_MEASURE -> {}
       PodScreen.SETTINGS -> {
         triggerFeedback()
         cycleSelectedSetting(1)

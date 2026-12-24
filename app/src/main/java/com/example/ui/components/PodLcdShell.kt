@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.HorizontalDivider
@@ -315,17 +316,74 @@ fun PodMainMenuScreen(
         modifier = Modifier.weight(1f),
       )
 
-      // 04: Settings
+      // 04: AR Measure
       BentoMenuCard(
-        title = "机身设置",
-        subtitle = "材质 · 音效 · 属性",
-        code = "04 · SETUP",
-        icon = Icons.Rounded.Settings,
-        accentColor = palette.lcdTextPrimary,
-        badgeText = settings.shellFinish.label,
-        onClick = { onOpenScreen(PodScreen.SETTINGS) },
+        title = "AR 测距仪",
+        subtitle = "平面测距 · 垂直层高",
+        code = "04 · MEASURE",
+        icon = Icons.Rounded.Straighten,
+        accentColor = Color(0xFF0284C7),
+        badgeText = "ARCore 3D",
+        onClick = { onOpenScreen(PodScreen.AR_MEASURE) },
         modifier = Modifier.weight(1f),
       )
+    }
+
+    // 05: Settings full-width bar
+    Surface(
+      color = palette.lcdSurface,
+      shape = RoundedCornerShape(16.dp),
+      modifier =
+        Modifier.fillMaxWidth()
+          .testTag("menu_settings_card")
+          .clickable { onOpenScreen(PodScreen.SETTINGS) },
+    ) {
+      Row(
+        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Box(
+          modifier =
+            Modifier.size(36.dp)
+              .clip(RoundedCornerShape(10.dp))
+              .background(palette.lcdTextPrimary.copy(alpha = 0.10f)),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Settings,
+            contentDescription = null,
+            tint = palette.lcdTextPrimary,
+            modifier = Modifier.size(18.dp),
+          )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "机身设置",
+            style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
+            color = palette.lcdTextPrimary,
+          )
+          Text(
+            text = "外壳材质 · 按键音效 · 震动 · 基准音高",
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.lcdTextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+        Box(
+          modifier =
+            Modifier.clip(RoundedCornerShape(6.dp))
+              .background(palette.accentPrimary.copy(alpha = 0.12f))
+              .padding(horizontal = 8.dp, vertical = 4.dp)
+        ) {
+          Text(
+            text = settings.shellFinish.label,
+            style = TabularSmallStyle.copy(fontSize = 10.5.sp, fontWeight = FontWeight.Bold),
+            color = palette.accentPrimary,
+          )
+        }
+      }
     }
   }
 }

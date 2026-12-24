@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -59,6 +60,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.components.LcdBezelContainer
 import com.example.ui.components.PodMainMenuScreen
 import com.example.ui.components.PodSettingsScreen
+import com.example.ui.screens.ArMeasureScreen
 import com.example.ui.screens.MusicStudioScreen
 import com.example.ui.screens.OutdoorLabScreen
 import com.example.ui.screens.ProductivityScreen
@@ -233,6 +235,10 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
                   onToggleHealth = viewModel::toggleHealthTimer,
                   onResetHealth = viewModel::resetHealthTimer,
                 )
+              PodScreen.AR_MEASURE ->
+                ArMeasureScreen(
+                  onBackToMenu = viewModel::goToMainMenu,
+                )
               PodScreen.SETTINGS ->
                 PodSettingsScreen(
                   selectedIndex = uiState.settingsIndex,
@@ -276,6 +282,7 @@ private fun PodBottomNavigationBar(
     listOf(
       Triple("音乐", Icons.Rounded.MusicNote, PodScreen.MUSIC_STUDIO),
       Triple("户外", Icons.Rounded.Explore, PodScreen.OUTDOOR_LAB),
+      Triple("测距", Icons.Rounded.Straighten, PodScreen.AR_MEASURE),
       Triple("锻炼", Icons.Rounded.FitnessCenter, PodScreen.PRODUCTIVITY),
       Triple("设置", Icons.Rounded.Settings, PodScreen.SETTINGS),
     )

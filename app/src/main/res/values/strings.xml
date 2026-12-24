@@ -20,4 +20,27 @@
     <string name="tuner_grant_mic">开启麦克风</string>
     <string name="outdoor_location_permission">需要位置权限以读取实时经纬度、GPS 海拔与运动速度。</string>
     <string name="outdoor_grant_location">获取定位权限</string>
+    <string name="menu_ar_measure">AR 测距</string>
+    <string name="ar_permission_title">需要相机权限</string>
+    <string name="ar_permission_desc">AR 测距仪需要访问设备摄像头，以识别现实表面并实时测算两点间的空间距离。</string>
+    <string name="ar_grant_camera">开启相机权限</string>
+    <string name="ar_open_settings">前往系统设置</string>
+    <string name="ar_checking_availability">正在检测 Google Play Services for AR (ARCore) 支持情况…</string>
+    <string name="ar_unsupported_title">当前设备暂不支持 AR 测距</string>
+    <string name="ar_unsupported_desc">未检测到兼容的 Google Play Services for AR (ARCore) 运行环境，您仍可正常使用 PocketPod 的音乐、户外与效率工具。</string>
+    <string name="ar_install_required_title">需要安装或更新 ARCore</string>
+    <string name="ar_install_required_desc">您的设备支持 AR 测距，但尚未安装或需要更新 Google Play Services for AR。</string>
+    <string name="ar_install_action">安装 / 更新 ARCore</string>
+    <string name="ar_retry_check">重新检测</string>
+    <string name="ar_back_home">返回主页</string>
+    <string name="ar_add_point">添加点</string>
+    <string name="ar_undo">撤销</string>
+    <string name="ar_clear">清空</string>
+    <string name="ar_lock_vertical">锁定垂直</string>
+    <string name="ar_status_scanning">缓慢移动手机以识别表面</string>
+    <string name="ar_status_ready_first">对准起点后点击「+ 添加点」</string>
+    <string name="ar_status_point_a_locked">已锁定点 A，移动手机对准点 B</string>
+    <string name="ar_status_point_a_locked_vertical">已锁定点 A（垂直层高模式），上下移动对准点 B</string>
+    <string name="ar_status_measured">已完成测量，可继续添加点或清空重新开始</string>
+    <string name="ar_status_session_error">AR 会话初始化异常，请尝试重新进入或检查相机占用</string>
 </resources>
