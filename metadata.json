@@ -1,6 +1,6 @@
 {
-  "name": "PocketPod",
-  "description": "Retro iPod-inspired multi-tool utility with a tactile click-wheel interface featuring a Guitar & Ukulele tuner, precision metronome, GPS & altitude outdoor lab, and workout interval & focus timers.",
+  "name": "Marmot Kit",
+  "description": "Clean offline-first Android utility toolbox featuring a Guitar & Ukulele tuner, metronome, GNSS & compass outdoor lab, workout & pelvic rhythm timers, ARCore 3D distance ruler, magnetic field detector, car maintenance garage, and party games.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

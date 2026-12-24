@@ -1,12 +1,12 @@
 <resources>
-    <string name="app_name">PocketPod</string>
+    <string name="app_name">Marmot Kit</string>
     <string name="wheel_menu">MENU</string>
     <string name="cd_wheel_menu">返回主菜单</string>
     <string name="cd_wheel_prev">上一项或减小数值</string>
     <string name="cd_wheel_next">下一项或增大数值</string>
     <string name="cd_wheel_play_pause">播放或暂停当前工具</string>
     <string name="cd_wheel_center">确认选择</string>
-    <string name="menu_title">PocketPod</string>
+    <string name="menu_title">Marmot Kit</string>
     <string name="menu_music">音乐助手</string>
     <string name="menu_outdoor">户外助手</string>
     <string name="menu_productivity">效率计时</string>
@@ -27,7 +27,7 @@
     <string name="ar_open_settings">前往系统设置</string>
     <string name="ar_checking_availability">正在检测 Google Play Services for AR (ARCore) 支持情况…</string>
     <string name="ar_unsupported_title">当前设备暂不支持 AR 测距</string>
-    <string name="ar_unsupported_desc">未检测到兼容的 Google Play Services for AR (ARCore) 运行环境，您仍可正常使用 PocketPod 的音乐、户外与效率工具。</string>
+    <string name="ar_unsupported_desc">未检测到兼容的 Google Play Services for AR (ARCore) 运行环境，您仍可正常使用 Marmot Kit 的音乐、户外与效率工具。</string>
     <string name="ar_install_required_title">需要安装或更新 ARCore</string>
     <string name="ar_install_required_desc">您的设备支持 AR 测距，但尚未安装或需要更新 Google Play Services for AR。</string>
     <string name="ar_install_action">安装 / 更新 ARCore</string>

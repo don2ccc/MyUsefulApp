@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "PocketPod"
+rootProject.name = "MarmotKit"
 
 include(":app")

@@ -38,7 +38,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 enum class PodScreen(val title: String, val badge: String) {
-  MAIN_MENU("PocketPod", "OS 2.6"),
+  MAIN_MENU("Marmot Kit", "OS 2.6"),
   MUSIC_STUDIO("音乐助手", "AUDIO"),
   OUTDOOR_LAB("户外助手", "GNSS"),
   PRODUCTIVITY("锻炼助手", "WORKOUT"),
