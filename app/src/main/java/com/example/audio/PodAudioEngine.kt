@@ -35,6 +35,7 @@ class PodAudioEngine {
 
   private var clickTrack: AudioTrack? = null
   private var metroTrack: AudioTrack? = null
+  private var geigerTrack: AudioTrack? = null
   private var toneJob: Job? = null
 
   fun playWheelClick() {
@@ -62,6 +63,27 @@ class PodAudioEngine {
         val track =
           metroTrack?.takeIf { it.state == AudioTrack.STATE_INITIALIZED }
             ?: createStaticTrack(maxSamples).also { metroTrack = it }
+        if (track.state == AudioTrack.STATE_INITIALIZED) {
+          track.pause()
+          track.flush()
+          track.write(samples, 0, samples.size)
+          track.setPlaybackHeadPosition(0)
+          track.play()
+        }
+      }
+    }
+  }
+
+  fun playGeigerTick(intensity: Float) {
+    val clamped = intensity.coerceIn(0f, 1f)
+    val freq = 1080.0 + clamped * 820.0
+    val amp = 0.24 + clamped * 0.24
+    val samples = buildClickSample(freq = freq, ms = 7, amp = amp)
+    scope.launch(clickDispatcher) {
+      runCatching {
+        val track =
+          geigerTrack?.takeIf { it.state == AudioTrack.STATE_INITIALIZED }
+            ?: createStaticTrack(samples.size).also { geigerTrack = it }
         if (track.state == AudioTrack.STATE_INITIALIZED) {
           track.pause()
           track.flush()
@@ -109,6 +131,36 @@ class PodAudioEngine {
       }
   }
 
+  fun playDiceKnock(pitchShift: Float = 1.0f) {
+    scope.launch(clickDispatcher) {
+      runCatching {
+        val freq = (620.0 * pitchShift).coerceIn(380.0, 1100.0)
+        val samples = buildWoodblockSample(freq = freq, ms = 24, amp = 0.56)
+        val track = createStaticTrack(samples.size)
+        if (track.state == AudioTrack.STATE_INITIALIZED) {
+          track.write(samples, 0, samples.size)
+          track.play()
+          Thread.sleep(45)
+        }
+        runCatching { track.stop(); track.release() }
+      }
+    }
+  }
+
+  fun playBombBoom() {
+    toneJob?.cancel()
+    toneJob =
+      scope.launch {
+        val samples =
+          buildToneSequence(
+            listOf(330.0 to 70, 220.0 to 90, 130.0 to 240),
+            gapMs = 15,
+            amp = 0.72,
+          )
+        playStreamBuffer(samples)
+      }
+  }
+
   fun release() {
     toneJob?.cancel()
     runCatching {
@@ -116,9 +168,12 @@ class PodAudioEngine {
       clickTrack?.release()
       metroTrack?.stop()
       metroTrack?.release()
+      geigerTrack?.stop()
+      geigerTrack?.release()
     }
     clickTrack = null
     metroTrack = null
+    geigerTrack = null
     scope.cancel()
     clickDispatcher.close()
   }

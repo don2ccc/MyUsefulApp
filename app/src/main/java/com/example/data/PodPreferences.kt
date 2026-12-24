@@ -22,7 +22,12 @@ data class PodSettingsState(
   val workoutRestSeconds: Int = 15,
   val workoutRounds: Int = 6,
   val focusMinutes: Int = 25,
-)
+  val homeMotto: String = DEFAULT_HOME_MOTTO,
+) {
+  companion object {
+    const val DEFAULT_HOME_MOTTO = "保持好奇，随时出发"
+  }
+}
 
 class PodPreferencesRepository(private val context: Context) {
 
@@ -38,6 +43,7 @@ class PodPreferencesRepository(private val context: Context) {
     val SAVED_PLANS_JSON = stringPreferencesKey("saved_plans_json")
     val WORKOUT_RECORDS_JSON = stringPreferencesKey("workout_records_json")
     val LOCATION_WAYPOINTS_JSON = stringPreferencesKey("location_waypoints_json")
+    val HOME_MOTTO = stringPreferencesKey("home_motto")
   }
 
   val settingsFlow: Flow<PodSettingsState> =
@@ -56,6 +62,7 @@ class PodPreferencesRepository(private val context: Context) {
         workoutRestSeconds = (prefs[Keys.WORKOUT_REST_SEC] ?: 15).coerceIn(5, 180),
         workoutRounds = (prefs[Keys.WORKOUT_ROUNDS] ?: 6).coerceIn(1, 30),
         focusMinutes = (prefs[Keys.FOCUS_MINUTES] ?: 25).coerceIn(1, 90),
+        homeMotto = prefs[Keys.HOME_MOTTO]?.takeIf { it.isNotBlank() } ?: PodSettingsState.DEFAULT_HOME_MOTTO,
       )
     }
 
@@ -173,5 +180,10 @@ class PodPreferencesRepository(private val context: Context) {
 
   suspend fun setFocusMinutes(minutes: Int) {
     context.podDataStore.edit { it[Keys.FOCUS_MINUTES] = minutes.coerceIn(1, 90) }
+  }
+
+  suspend fun setHomeMotto(motto: String) {
+    val clean = motto.trim().take(40).ifBlank { PodSettingsState.DEFAULT_HOME_MOTTO }
+    context.podDataStore.edit { it[Keys.HOME_MOTTO] = clean }
   }
 }

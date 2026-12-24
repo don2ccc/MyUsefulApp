@@ -43,4 +43,14 @@
     <string name="ar_status_point_a_locked_vertical">已锁定点 A（垂直层高模式），上下移动对准点 B</string>
     <string name="ar_status_measured">已完成测量，可继续添加点或清空重新开始</string>
     <string name="ar_status_session_error">AR 会话初始化异常，请尝试重新进入或检查相机占用</string>
+    <string name="menu_magnet_detector">磁场探测</string>
+    <string name="mag_no_sensor_title">未检测到磁力计传感器</string>
+    <string name="mag_no_sensor_desc">当前设备硬件不包含三轴磁力计（Magnetometer），无法进行磁场异常探测。</string>
+    <string name="mag_safety_tip">磁力计通常位于机背上方 · 请先取下磁吸壳 · 仅辅助探测铁磁与强电扰动</string>
+    <string name="mag_accuracy_hint">精度偏低：请手持手机在空中画 8 字校准</string>
+    <string name="mag_calibrate">校准归零</string>
+    <string name="mag_calibrating">校准中…</string>
+    <string name="mag_reset_peak">重置峰值</string>
+    <string name="mag_audio_cue">盖革提示音</string>
+    <string name="mag_haptic_cue">震动脉冲</string>
 </resources>

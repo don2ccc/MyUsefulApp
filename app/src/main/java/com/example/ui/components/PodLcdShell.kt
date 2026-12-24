@@ -1,16 +1,21 @@
 package com.example.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,13 +25,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Casino
+import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Timer
@@ -38,6 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,12 +59,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,10 +93,6 @@ import com.example.ui.theme.ShellFinish
 import com.example.ui.theme.TabularSmallStyle
 import com.example.viewmodel.PodMainUiState
 import com.example.viewmodel.PodScreen
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import kotlinx.coroutines.delay
 
 @Composable
 fun LcdBezelContainer(
@@ -75,6 +100,8 @@ fun LcdBezelContainer(
   screenBadge: String,
   showBackButton: Boolean,
   onBackClick: () -> Unit,
+  showSettingsButton: Boolean,
+  onSettingsClick: () -> Unit,
   isMetronomeActive: Boolean,
   isTimerActive: Boolean,
   isGpsLocked: Boolean,
@@ -82,14 +109,7 @@ fun LcdBezelContainer(
   content: @Composable () -> Unit,
 ) {
   val palette = LocalPodPalette.current
-  var clockText by remember { mutableStateOf(currentClockString()) }
-
-  LaunchedEffect(Unit) {
-    while (true) {
-      clockText = currentClockString()
-      delay(15_000L)
-    }
-  }
+  val focusManager = LocalFocusManager.current
 
   // Outer recessed dark glass bezel
   Box(
@@ -118,31 +138,31 @@ fun LcdBezelContainer(
             )
           }
     ) {
-      // Classic iPod Top Status Bar
+      // Clean Top Header Bar (No redundant phone clock or fake battery)
       Row(
         modifier =
           Modifier.fillMaxWidth()
             .background(palette.lcdSurface)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } }
+            .padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         if (showBackButton) {
           IconButton(
             onClick = onBackClick,
-            modifier = Modifier.size(28.dp).testTag("lcd_back_button"),
+            modifier = Modifier.testTag("lcd_back_button"),
           ) {
             Icon(
               imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
               contentDescription = "返回主菜单",
               tint = palette.accentPrimary,
-              modifier = Modifier.size(18.dp),
+              modifier = Modifier.size(20.dp),
             )
           }
-          Spacer(modifier = Modifier.width(4.dp))
         } else {
           Box(
             modifier =
-              Modifier.padding(start = 4.dp, end = 8.dp)
+              Modifier.padding(start = 6.dp, end = 10.dp)
                 .size(8.dp)
                 .clip(CircleShape)
                 .background(palette.accentPrimary)
@@ -151,16 +171,16 @@ fun LcdBezelContainer(
 
         Text(
           text = screenTitle,
-          style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
+          style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.5.sp, fontWeight = FontWeight.Bold),
           color = palette.lcdTextPrimary,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
           modifier = Modifier.weight(1f),
         )
 
-        // Live hardware status indicators
+        // Live hardware status indicators + Top-Right Settings Action
         Row(
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           if (isMetronomeActive) {
@@ -172,25 +192,18 @@ fun LcdBezelContainer(
           if (isGpsLocked) {
             StatusPill(text = "GPS", color = palette.accentPositive)
           }
-          Text(
-            text = clockText,
-            style = TabularSmallStyle,
-            color = palette.lcdTextSecondary,
-          )
-          // Mini retro battery glyph
-          Row(
-            modifier =
-              Modifier.border(1.dp, palette.lcdTextSecondary.copy(alpha = 0.6f), RoundedCornerShape(3.dp))
-                .padding(2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Box(
-              modifier =
-                Modifier.width(12.dp)
-                  .height(6.dp)
-                  .clip(RoundedCornerShape(1.dp))
-                  .background(palette.accentPositive)
-            )
+          if (showSettingsButton) {
+            IconButton(
+              onClick = onSettingsClick,
+              modifier = Modifier.testTag("lcd_settings_button"),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Settings,
+                contentDescription = "机身设置",
+                tint = palette.lcdTextSecondary,
+                modifier = Modifier.size(20.dp),
+              )
+            }
           }
         }
       }
@@ -223,6 +236,7 @@ private fun StatusPill(text: String, color: Color) {
   }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PodMainMenuScreen(
   uiState: PodMainUiState,
@@ -230,53 +244,171 @@ fun PodMainMenuScreen(
   settings: PodSettingsState,
   onSelectIndex: (Int) -> Unit,
   onOpenScreen: (PodScreen) -> Unit,
+  onUpdateMotto: (String) -> Unit,
 ) {
   val palette = LocalPodPalette.current
+  val haptics = LocalHapticFeedback.current
+  val focusManager = LocalFocusManager.current
+  val keyboardController = LocalSoftwareKeyboardController.current
+  val focusRequester = remember { FocusRequester() }
 
-  Column(
-    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp),
-    verticalArrangement = Arrangement.spacedBy(10.dp),
-  ) {
-    // Welcome Banner Card
-    Surface(
-      color = palette.lcdSurface,
-      shape = RoundedCornerShape(16.dp),
-      modifier = Modifier.fillMaxWidth(),
-    ) {
-      Row(
-        modifier = Modifier.padding(14.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Column {
-          Text(
-            text = "POCKETPOD · 智能实用工具",
-            style = MaterialTheme.typography.labelSmall,
-            color = palette.accentPrimary,
-          )
-          Spacer(modifier = Modifier.height(2.dp))
-          Text(
-            text = "欢迎使用 PocketPod",
-            style = MaterialTheme.typography.headlineMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
-            color = palette.lcdTextPrimary,
-          )
-        }
-        Box(
-          modifier =
-            Modifier.clip(RoundedCornerShape(8.dp))
-              .background(palette.accentPrimary.copy(alpha = 0.16f))
-              .padding(horizontal = 8.dp, vertical = 4.dp)
-        ) {
-          Text(
-            text = "v2.6 PRO",
-            style = TabularSmallStyle.copy(fontWeight = FontWeight.Bold),
-            color = palette.accentPrimary,
-          )
-        }
+  var isEditingMotto by remember { mutableStateOf(false) }
+  var mottoDraft by remember(settings.homeMotto) {
+    mutableStateOf(
+      TextFieldValue(
+        text = settings.homeMotto,
+        selection = TextRange(settings.homeMotto.length),
+      )
+    )
+  }
+  var hasGainedFocus by remember { mutableStateOf(false) }
+  var rootCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+  var mottoCardBounds by remember { mutableStateOf<Rect?>(null) }
+
+  fun commitEdit() {
+    if (!isEditingMotto) return
+    onUpdateMotto(mottoDraft.text)
+    isEditingMotto = false
+    hasGainedFocus = false
+    keyboardController?.hide()
+    focusManager.clearFocus()
+  }
+
+  LaunchedEffect(isEditingMotto) {
+    if (isEditingMotto) {
+      hasGainedFocus = false
+      focusRequester.requestFocus()
+      keyboardController?.show()
+    }
+  }
+
+  DisposableEffect(Unit) {
+    onDispose {
+      if (isEditingMotto) {
+        onUpdateMotto(mottoDraft.text)
       }
     }
+  }
 
-    // 2x2 Bento Cards Grid
+  BackHandler(enabled = isEditingMotto) {
+    commitEdit()
+  }
+
+  val mottoBorderColor by animateColorAsState(
+    targetValue = if (isEditingMotto) palette.accentPrimary else Color.Transparent,
+    animationSpec = tween(180),
+    label = "mottoBorder",
+  )
+
+  Box(
+    modifier =
+      Modifier.fillMaxSize()
+        .onGloballyPositioned { rootCoords = it }
+        .pointerInput(isEditingMotto) {
+          if (!isEditingMotto) return@pointerInput
+          awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val tapInWindow = rootCoords?.localToWindow(down.position)
+            val bounds = mottoCardBounds
+            if (tapInWindow != null && (bounds == null || !bounds.contains(tapInWindow))) {
+              down.consume()
+              commitEdit()
+            }
+          }
+        }
+  ) {
+    Column(
+      modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      // Clean Personal Motto Card: Long-press to edit inline, tap anywhere else to save
+      Surface(
+        color = palette.lcdSurface,
+        shape = RoundedCornerShape(18.dp),
+        modifier =
+          Modifier.fillMaxWidth()
+            .onGloballyPositioned { mottoCardBounds = it.boundsInWindow() }
+            .clip(RoundedCornerShape(18.dp))
+            .border(1.5.dp, mottoBorderColor, RoundedCornerShape(18.dp))
+            .then(
+              if (!isEditingMotto) {
+                Modifier.combinedClickable(
+                  onClick = {},
+                  onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    mottoDraft =
+                      TextFieldValue(
+                        text = settings.homeMotto,
+                        selection = TextRange(settings.homeMotto.length),
+                      )
+                    isEditingMotto = true
+                  },
+                )
+              } else {
+                Modifier
+              }
+            )
+            .testTag("home_motto_card"),
+      ) {
+        Box(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+          contentAlignment = Alignment.CenterStart,
+        ) {
+          val mottoStyle =
+            MaterialTheme.typography.headlineMedium.copy(
+              fontSize = 18.sp,
+              fontWeight = FontWeight.Bold,
+              color = palette.lcdTextPrimary,
+            )
+
+          if (isEditingMotto) {
+            BasicTextField(
+              value = mottoDraft,
+              onValueChange = { updated ->
+                if (updated.text.length <= 40) {
+                  mottoDraft = updated
+                }
+              },
+              textStyle = mottoStyle,
+              cursorBrush = SolidColor(palette.accentPrimary),
+              maxLines = 2,
+              keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+              keyboardActions = KeyboardActions(onDone = { commitEdit() }),
+              decorationBox = { innerTextField ->
+                Box(modifier = Modifier.fillMaxWidth()) {
+                  if (mottoDraft.text.isEmpty()) {
+                    Text(
+                      text = PodSettingsState.DEFAULT_HOME_MOTTO,
+                      style = mottoStyle.copy(color = palette.lcdTextSecondary.copy(alpha = 0.5f)),
+                    )
+                  }
+                  innerTextField()
+                }
+              },
+              modifier =
+                Modifier.fillMaxWidth()
+                  .focusRequester(focusRequester)
+                  .onFocusChanged { focusState ->
+                    if (focusState.isFocused) {
+                      hasGainedFocus = true
+                    } else if (hasGainedFocus && isEditingMotto) {
+                      commitEdit()
+                    }
+                  }
+                  .testTag("motto_input"),
+            )
+          } else {
+            Text(
+              text = settings.homeMotto,
+              style = mottoStyle,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        }
+      }
+
+    // 5 Core Tools in Asymmetric Bento Grid (Settings lives in Top-Right Header)
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
       // 01: Music
       BentoMenuCard(
@@ -311,7 +443,7 @@ fun PodMainMenuScreen(
         code = "03 · WORKOUT",
         icon = Icons.Rounded.FitnessCenter,
         accentColor = palette.accentSecondary,
-        badgeText = if (uiState.workout.isRunning || uiState.health.isRunning) "训练进行中 ▶" else "2分钟律动",
+        badgeText = if (uiState.workout.isRunning || uiState.health.isRunning) "训练进行中 ▶" else "4 项工具",
         onClick = { onOpenScreen(PodScreen.PRODUCTIVITY) },
         modifier = Modifier.weight(1f),
       )
@@ -329,42 +461,77 @@ fun PodMainMenuScreen(
       )
     }
 
-    // 05: Settings full-width bar
+    // 05: Magnetic Field Detector & 06: Car Care
+    val selectedCar = uiState.carCare.selectedVehicle
+    val carBadge =
+      if (selectedCar == null) {
+        "建立档案"
+      } else {
+        "${selectedCar.name} · ${selectedCar.currentOdometerKm}km"
+      }
+
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      BentoMenuCard(
+        title = "磁场探测",
+        subtitle = "钢筋 · 线圈波形",
+        code = "05 · MAGNET",
+        icon = Icons.Rounded.Radar,
+        accentColor = palette.accentWarning,
+        badgeText = "ΔµT 波形",
+        onClick = { onOpenScreen(PodScreen.MAGNET_DETECTOR) },
+        modifier = Modifier.weight(1f).testTag("menu_magnet_card"),
+      )
+
+      BentoMenuCard(
+        title = "爱车养护",
+        subtitle = "维保记录 · 到期雷达",
+        code = "06 · GARAGE",
+        icon = Icons.Rounded.DirectionsCar,
+        accentColor = Color(0xFF4F7B8E),
+        badgeText = carBadge,
+        onClick = { onOpenScreen(PodScreen.CAR_CARE) },
+        modifier = Modifier.weight(1f).testTag("menu_car_care_card"),
+      )
+    }
+
+    // 07: Social Party Tools (Full-Width Featured Bento Card)
+    val partyColor = Color(0xFFA66B6B) // Muted Morandi Rose-Terracotta
     Surface(
       color = palette.lcdSurface,
       shape = RoundedCornerShape(16.dp),
       modifier =
         Modifier.fillMaxWidth()
-          .testTag("menu_settings_card")
-          .clickable { onOpenScreen(PodScreen.SETTINGS) },
+          .clip(RoundedCornerShape(16.dp))
+          .clickable { onOpenScreen(PodScreen.SOCIAL_PARTY) }
+          .testTag("menu_social_party_card"),
     ) {
       Row(
-        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+        modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         Box(
           modifier =
-            Modifier.size(36.dp)
-              .clip(RoundedCornerShape(10.dp))
-              .background(palette.lcdTextPrimary.copy(alpha = 0.10f)),
+            Modifier.size(40.dp)
+              .clip(RoundedCornerShape(12.dp))
+              .background(partyColor.copy(alpha = 0.16f)),
           contentAlignment = Alignment.Center,
         ) {
           Icon(
-            imageVector = Icons.Rounded.Settings,
+            imageVector = Icons.Rounded.Casino,
             contentDescription = null,
-            tint = palette.lcdTextPrimary,
-            modifier = Modifier.size(18.dp),
+            tint = partyColor,
+            modifier = Modifier.size(22.dp),
           )
         }
         Column(modifier = Modifier.weight(1f)) {
           Text(
-            text = "机身设置",
-            style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
+            text = "社交场合",
+            style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.5.sp, fontWeight = FontWeight.Bold),
             color = palette.lcdTextPrimary,
           )
           Text(
-            text = "外壳材质 · 按键音效 · 震动 · 基准音高",
+            text = "摇骰子 · 转瓶指人 · 数字炸弹",
             style = MaterialTheme.typography.labelSmall,
             color = palette.lcdTextSecondary,
             maxLines = 1,
@@ -373,18 +540,19 @@ fun PodMainMenuScreen(
         }
         Box(
           modifier =
-            Modifier.clip(RoundedCornerShape(6.dp))
-              .background(palette.accentPrimary.copy(alpha = 0.12f))
+            Modifier.clip(RoundedCornerShape(8.dp))
+              .background(partyColor.copy(alpha = 0.14f))
               .padding(horizontal = 8.dp, vertical = 4.dp)
         ) {
           Text(
-            text = settings.shellFinish.label,
+            text = "07 · PARTY",
             style = TabularSmallStyle.copy(fontSize = 10.5.sp, fontWeight = FontWeight.Bold),
-            color = palette.accentPrimary,
+            color = partyColor,
           )
         }
       }
     }
+  }
   }
 }
 
@@ -623,8 +791,4 @@ private fun SettingRowCard(
       color = palette.accentPrimary,
     )
   }
-}
-
-private fun currentClockString(): String {
-  return SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
 }

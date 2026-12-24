@@ -1,9 +1,17 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,12 +44,15 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -59,8 +70,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.WorkoutPlan
@@ -79,6 +92,16 @@ import com.example.viewmodel.WorkoutPhase
 import com.example.viewmodel.WorkoutTimerUiState
 import java.util.Locale
 
+private enum class UnifiedWorkoutDestination(
+  val label: String,
+  val icon: ImageVector,
+) {
+  INTERVAL("间歇", Icons.Rounded.FitnessCenter),
+  RHYTHM("律动", Icons.Rounded.SelfImprovement),
+  FOCUS("专注", Icons.Rounded.Timer),
+  HISTORY("记录", Icons.Rounded.History),
+}
+
 @Composable
 fun ProductivityScreen(
   tab: ProductivityTab,
@@ -90,6 +113,7 @@ fun ProductivityScreen(
   onSelectSubMode: (ProductivitySubMode) -> Unit,
   onSelectWorkoutField: (WorkoutEditField) -> Unit,
   onAdjustWorkoutField: (Int) -> Unit,
+  onAdjustSpecificField: (WorkoutEditField, Int) -> Unit,
   onApplyWorkoutPreset: (Int, Int, Int) -> Unit,
   onApplyWorkoutPlan: (WorkoutPlan) -> Unit,
   onSaveWorkoutPlan: (String) -> Unit,
@@ -105,135 +129,541 @@ fun ProductivityScreen(
 ) {
   val palette = LocalPodPalette.current
 
-  Column(modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp)) {
-    // Top Main Category Tabs: [ 效率计时 ] [ 健康训练 ]
-    Row(
-      modifier =
-        Modifier.fillMaxWidth()
-          .height(44.dp)
-          .clip(RoundedCornerShape(12.dp))
-          .background(palette.lcdSurface)
-          .padding(3.dp),
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
+  val activeDestination =
+    when {
+      tab == ProductivityTab.HEALTH -> UnifiedWorkoutDestination.RHYTHM
+      subMode == ProductivitySubMode.WORKOUT -> UnifiedWorkoutDestination.INTERVAL
+      subMode == ProductivitySubMode.FOCUS -> UnifiedWorkoutDestination.FOCUS
+      else -> UnifiedWorkoutDestination.HISTORY
+    }
+
+  Column(
+    modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp),
+    verticalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    // Single Unified 4-Destination Segmented Bar (eliminates nested double tab bars)
+    Surface(
+      color = palette.lcdSurface,
+      shape = RoundedCornerShape(14.dp),
+      border = BorderStroke(1.dp, palette.lcdDivider),
+      modifier = Modifier.fillMaxWidth(),
     ) {
-      ProductivityTab.entries.forEach { item ->
-        val selected = item == tab
-        Box(
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        UnifiedWorkoutDestination.entries.forEach { dest ->
+          val selected = dest == activeDestination
+          val showRunningDot =
+            when (dest) {
+              UnifiedWorkoutDestination.INTERVAL -> workout.isRunning
+              UnifiedWorkoutDestination.RHYTHM -> health.isRunning
+              UnifiedWorkoutDestination.FOCUS -> focus.isRunning
+              UnifiedWorkoutDestination.HISTORY -> false
+            }
+          val tag =
+            when (dest) {
+              UnifiedWorkoutDestination.INTERVAL -> "prod_tab_workout"
+              UnifiedWorkoutDestination.RHYTHM -> "prod_maintab_health"
+              UnifiedWorkoutDestination.FOCUS -> "prod_tab_focus"
+              UnifiedWorkoutDestination.HISTORY -> "prod_tab_history"
+            }
+
+          Box(
+            modifier =
+              Modifier.weight(1f)
+                .height(48.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (selected) palette.accentPrimary else Color.Transparent)
+                .clickable {
+                  when (dest) {
+                    UnifiedWorkoutDestination.INTERVAL -> {
+                      onSelectTab(ProductivityTab.TIMER)
+                      onSelectSubMode(ProductivitySubMode.WORKOUT)
+                    }
+                    UnifiedWorkoutDestination.RHYTHM -> {
+                      onSelectTab(ProductivityTab.HEALTH)
+                    }
+                    UnifiedWorkoutDestination.FOCUS -> {
+                      onSelectTab(ProductivityTab.TIMER)
+                      onSelectSubMode(ProductivitySubMode.FOCUS)
+                    }
+                    UnifiedWorkoutDestination.HISTORY -> {
+                      onSelectTab(ProductivityTab.TIMER)
+                      onSelectSubMode(ProductivitySubMode.HISTORY)
+                    }
+                  }
+                }
+                .testTag(tag),
+            contentAlignment = Alignment.Center,
+          ) {
+            val contentColor =
+              if (selected) {
+                if (palette.isDarkLcd) palette.lcdBackground else palette.lcdSurfaceElevated
+              } else {
+                palette.lcdTextSecondary
+              }
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+              Box(contentAlignment = Alignment.TopEnd) {
+                Icon(
+                  imageVector = dest.icon,
+                  contentDescription = dest.label,
+                  tint = contentColor,
+                  modifier = Modifier.size(16.dp),
+                )
+                if (showRunningDot && !selected) {
+                  Box(
+                    modifier =
+                      Modifier.size(6.dp)
+                        .clip(CircleShape)
+                        .background(palette.accentPositive)
+                  )
+                }
+              }
+              Text(
+                text = dest.label,
+                style = MaterialTheme.typography.labelMedium.copy(
+                  fontSize = 12.5.sp,
+                  fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                ),
+                color = contentColor,
+                maxLines = 1,
+              )
+            }
+          }
+        }
+      }
+    }
+
+    // Active Tool Workspace
+    AnimatedContent(
+      targetState = activeDestination,
+      transitionSpec = {
+        fadeIn(animationSpec = tween(160)) togetherWith fadeOut(animationSpec = tween(120))
+      },
+      modifier = Modifier.weight(1f).fillMaxWidth(),
+      label = "workoutDestinationTransition",
+    ) { dest ->
+      when (dest) {
+        UnifiedWorkoutDestination.INTERVAL ->
+          WorkoutIntervalPane(
+            state = workout,
+            onSelectField = onSelectWorkoutField,
+            onAdjustSpecificField = onAdjustSpecificField,
+            onApplyPlan = onApplyWorkoutPlan,
+            onSavePlan = onSaveWorkoutPlan,
+            onDeletePlan = onDeleteWorkoutPlan,
+            onToggle = onToggleWorkout,
+            onReset = onResetWorkout,
+            modifier = Modifier.fillMaxSize(),
+          )
+        UnifiedWorkoutDestination.RHYTHM ->
+          HealthRhythmPane(
+            state = health,
+            onToggle = onToggleHealth,
+            onReset = onResetHealth,
+            modifier = Modifier.fillMaxSize(),
+          )
+        UnifiedWorkoutDestination.FOCUS ->
+          FocusCountdownPane(
+            state = focus,
+            onSetMinutes = onSetFocusMinutes,
+            onToggle = onToggleFocus,
+            onReset = onResetFocus,
+            modifier = Modifier.fillMaxSize(),
+          )
+        UnifiedWorkoutDestination.HISTORY ->
+          WorkoutHistoryPane(
+            records = workout.workoutRecords,
+            onClearHistory = onClearWorkoutHistory,
+            modifier = Modifier.fillMaxSize(),
+          )
+      }
+    }
+  }
+}
+
+@Composable
+private fun WorkoutIntervalPane(
+  state: WorkoutTimerUiState,
+  onSelectField: (WorkoutEditField) -> Unit,
+  onAdjustSpecificField: (WorkoutEditField, Int) -> Unit,
+  onApplyPlan: (WorkoutPlan) -> Unit,
+  onSavePlan: (String) -> Unit,
+  onDeletePlan: (String) -> Unit,
+  onToggle: () -> Unit,
+  onReset: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val palette = LocalPodPalette.current
+  var showSaveDialog by remember { mutableStateOf(false) }
+
+  if (showSaveDialog) {
+    SavePlanDialog(
+      defaultName = "训练 ${state.workSeconds}s/${state.restSeconds}s × ${state.totalRounds}组",
+      onDismiss = { showSaveDialog = false },
+      onConfirm = { name ->
+        onSavePlan(name)
+        showSaveDialog = false
+      },
+    )
+  }
+
+  val phaseColor by animateColorAsState(
+    targetValue =
+      when (state.phase) {
+        WorkoutPhase.WORK -> palette.accentPrimary
+        WorkoutPhase.REST -> palette.accentPositive
+        WorkoutPhase.PREP -> palette.accentWarning
+        WorkoutPhase.COMPLETED -> palette.accentSecondary
+        WorkoutPhase.IDLE -> palette.accentPrimary
+      },
+    animationSpec = tween(220),
+    label = "workoutPhaseColor",
+  )
+
+  val phaseMax =
+    when (state.phase) {
+      WorkoutPhase.WORK -> state.workSeconds.coerceAtLeast(1)
+      WorkoutPhase.REST -> state.restSeconds.coerceAtLeast(1)
+      WorkoutPhase.PREP -> 3
+      else -> state.workSeconds.coerceAtLeast(1)
+    }
+  val targetProgress = (state.remainingSeconds.toFloat() / phaseMax.toFloat()).coerceIn(0f, 1f)
+  val animatedProgress by animateFloatAsState(
+    targetValue = targetProgress,
+    animationSpec = tween(260),
+    label = "workoutRingSweep",
+  )
+
+  val totalPlannedSeconds =
+    (state.workSeconds * state.totalRounds) +
+      (state.restSeconds * (state.totalRounds - 1).coerceAtLeast(0))
+
+  val allPlans = remember(state.customPlans) {
+    WorkoutPlan.BUILT_IN_PLANS + state.customPlans
+  }
+
+  Column(
+    modifier = modifier.verticalScroll(rememberScrollState()),
+    verticalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    // 1. Preset Chips + Save Action Shelf
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      LazyRow(
+        modifier = Modifier.weight(1f),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        items(allPlans, key = { it.id }) { plan ->
+          val isSelected =
+            state.workSeconds == plan.workSeconds &&
+              state.restSeconds == plan.restSeconds &&
+              state.totalRounds == plan.totalRounds
+
+          PlanChip(
+            plan = plan,
+            isSelected = isSelected,
+            onSelect = { onApplyPlan(plan) },
+            onDelete = if (plan.isCustom) { { onDeletePlan(plan.id) } } else null,
+          )
+        }
+      }
+
+      if (state.phase == WorkoutPhase.IDLE) {
+        Surface(
+          color = palette.accentPrimary.copy(alpha = 0.14f),
+          shape = RoundedCornerShape(12.dp),
+          border = BorderStroke(1.dp, palette.accentPrimary.copy(alpha = 0.35f)),
           modifier =
-            Modifier.weight(1f)
-              .fillMaxSize()
-              .clip(RoundedCornerShape(9.dp))
-              .background(if (selected) palette.accentPrimary else Color.Transparent)
-              .clickable { onSelectTab(item) }
-              .testTag("prod_maintab_${item.name.lowercase()}"),
-          contentAlignment = Alignment.Center,
+            Modifier.height(48.dp)
+              .clip(RoundedCornerShape(12.dp))
+              .clickable { showSaveDialog = true }
+              .testTag("workout_save_plan"),
         ) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
+          Row(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
             Icon(
-              imageVector = if (item == ProductivityTab.TIMER) Icons.Rounded.Timer else Icons.Rounded.SelfImprovement,
-              contentDescription = null,
-              tint =
-                if (selected) {
-                  if (palette.isDarkLcd) palette.lcdBackground else palette.lcdSurfaceElevated
-                } else {
-                  palette.lcdTextSecondary
-                },
-              modifier = Modifier.size(15.dp),
+              imageVector = Icons.Rounded.Add,
+              contentDescription = "保存方案",
+              tint = palette.accentPrimary,
+              modifier = Modifier.size(16.dp),
             )
-            Spacer(modifier = Modifier.width(5.dp))
             Text(
-              text = item.label,
-              style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
-              color =
-                if (selected) {
-                  if (palette.isDarkLcd) palette.lcdBackground else palette.lcdSurfaceElevated
-                } else {
-                  palette.lcdTextSecondary
-                },
+              text = "保存",
+              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+              color = palette.accentPrimary,
             )
           }
         }
       }
     }
 
-    Spacer(modifier = Modifier.height(6.dp))
-
-    when (tab) {
-      ProductivityTab.TIMER -> {
-        // Sub-mode switcher (40.dp touch height)
-        Row(
-          modifier =
-            Modifier.fillMaxWidth()
-              .height(38.dp)
-              .clip(RoundedCornerShape(10.dp))
-              .background(palette.lcdSurface.copy(alpha = 0.6f))
-              .padding(3.dp),
-          horizontalArrangement = Arrangement.spacedBy(3.dp),
+    // 2. Hero Circular Progress Ring Card
+    Surface(
+      color = palette.lcdSurface,
+      shape = RoundedCornerShape(20.dp),
+      border = BorderStroke(1.dp, palette.lcdDivider),
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Column(
+        modifier = Modifier.padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Box(
+          modifier = Modifier.size(176.dp),
+          contentAlignment = Alignment.Center,
         ) {
-          ProductivitySubMode.entries.forEach { mode ->
-            val selected = mode == subMode
+          Canvas(modifier = Modifier.fillMaxSize()) {
+            val stroke = 10.dp.toPx()
+            drawArc(
+              color = palette.lcdDivider,
+              startAngle = -90f,
+              sweepAngle = 360f,
+              useCenter = false,
+              style = Stroke(width = stroke, cap = StrokeCap.Round),
+            )
+            drawArc(
+              color = phaseColor,
+              startAngle = -90f,
+              sweepAngle = 360f * animatedProgress,
+              useCenter = false,
+              style = Stroke(width = stroke, cap = StrokeCap.Round),
+            )
+          }
+
+          Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
             Box(
               modifier =
-                Modifier.weight(1f)
-                  .fillMaxSize()
-                  .clip(RoundedCornerShape(7.dp))
-                  .background(if (selected) palette.accentSecondary.copy(alpha = 0.25f) else Color.Transparent)
-                  .border(
-                    width = 1.dp,
-                    color = if (selected) palette.accentSecondary else Color.Transparent,
-                    shape = RoundedCornerShape(7.dp),
-                  )
-                  .clickable { onSelectSubMode(mode) }
-                  .testTag("prod_tab_${mode.name.lowercase()}"),
-              contentAlignment = Alignment.Center,
+                Modifier.clip(RoundedCornerShape(999.dp))
+                  .background(phaseColor.copy(alpha = 0.14f))
+                  .padding(horizontal = 10.dp, vertical = 2.dp)
             ) {
               Text(
-                text = mode.label,
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal),
-                color = if (selected) palette.accentSecondary else palette.lcdTextSecondary,
+                text = state.phase.label,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = phaseColor,
               )
             }
+            Text(
+              text = formatMinSec(state.remainingSeconds),
+              style = TabularDisplayStyle.copy(fontSize = 40.sp, fontWeight = FontWeight.Bold),
+              color = palette.lcdTextPrimary,
+            )
+            Text(
+              text = "第 ${state.currentRound} / ${state.totalRounds} 组",
+              style = TabularSmallStyle.copy(fontWeight = FontWeight.SemiBold),
+              color = palette.lcdTextSecondary,
+            )
           }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        HorizontalDivider(color = palette.lcdDivider, thickness = 1.dp)
 
-        when (subMode) {
-          ProductivitySubMode.WORKOUT ->
-            WorkoutIntervalPane(
-              state = workout,
-              onSelectField = onSelectWorkoutField,
-              onAdjustField = onAdjustWorkoutField,
-              onApplyPlan = onApplyWorkoutPlan,
-              onSavePlan = onSaveWorkoutPlan,
-              onDeletePlan = onDeleteWorkoutPlan,
-              onToggle = onToggleWorkout,
-              onReset = onResetWorkout,
-              modifier = Modifier.weight(1f).fillMaxWidth(),
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = "当前方案",
+              style = MaterialTheme.typography.labelSmall,
+              color = palette.lcdTextSecondary,
             )
-          ProductivitySubMode.FOCUS ->
-            FocusCountdownPane(
-              state = focus,
-              onSetMinutes = onSetFocusMinutes,
-              onToggle = onToggleFocus,
-              onReset = onResetFocus,
-              modifier = Modifier.weight(1f).fillMaxWidth(),
+            Text(
+              text = state.currentPlanName,
+              style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.5.sp),
+              color = palette.lcdTextPrimary,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
             )
-          ProductivitySubMode.HISTORY ->
-            WorkoutHistoryPane(
-              records = workout.workoutRecords,
-              onClearHistory = onClearWorkoutHistory,
-              modifier = Modifier.weight(1f).fillMaxWidth(),
+          }
+          Column(horizontalAlignment = Alignment.End) {
+            Text(
+              text = if (state.phase == WorkoutPhase.IDLE) "预计总时长" else "已进行",
+              style = MaterialTheme.typography.labelSmall,
+              color = palette.lcdTextSecondary,
             )
+            Text(
+              text =
+                if (state.phase == WorkoutPhase.IDLE) formatMinSec(totalPlannedSeconds)
+                else formatMinSec(state.totalElapsedSeconds),
+              style = TabularMediumStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
+              color = palette.accentPrimary,
+            )
+          }
         }
       }
-      ProductivityTab.HEALTH -> {
-        HealthRhythmPane(
-          state = health,
-          onToggle = onToggleHealth,
-          onReset = onResetHealth,
-          modifier = Modifier.weight(1f).fillMaxWidth(),
-        )
+    }
+
+    // 3. Inline Parameter Steppers (shown cleanly when IDLE)
+    AnimatedVisibility(
+      visible = state.phase == WorkoutPhase.IDLE,
+      enter = fadeIn() + expandVertically(),
+      exit = fadeOut() + shrinkVertically(),
+    ) {
+      Surface(
+        color = palette.lcdSurface,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, palette.lcdDivider),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Column(
+          modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          InlineStepperRow(
+            label = "锻炼时长",
+            subtitle = "每组高强度时间",
+            valueText = "${state.workSeconds} 秒",
+            selected = state.editField == WorkoutEditField.WORK,
+            onRowClick = { onSelectField(WorkoutEditField.WORK) },
+            onDecrement = { onAdjustSpecificField(WorkoutEditField.WORK, -1) },
+            onIncrement = { onAdjustSpecificField(WorkoutEditField.WORK, 1) },
+            minusTag = "workout_work_minus",
+            plusTag = "workout_work_plus",
+          )
+          HorizontalDivider(color = palette.lcdDivider.copy(alpha = 0.65f))
+          InlineStepperRow(
+            label = "休息间隔",
+            subtitle = "组间恢复缓冲",
+            valueText = "${state.restSeconds} 秒",
+            selected = state.editField == WorkoutEditField.REST,
+            onRowClick = { onSelectField(WorkoutEditField.REST) },
+            onDecrement = { onAdjustSpecificField(WorkoutEditField.REST, -1) },
+            onIncrement = { onAdjustSpecificField(WorkoutEditField.REST, 1) },
+            minusTag = "workout_rest_minus",
+            plusTag = "workout_rest_plus",
+          )
+          HorizontalDivider(color = palette.lcdDivider.copy(alpha = 0.65f))
+          InlineStepperRow(
+            label = "循环组数",
+            subtitle = "总计完成轮次",
+            valueText = "${state.totalRounds} 组",
+            selected = state.editField == WorkoutEditField.ROUNDS,
+            onRowClick = { onSelectField(WorkoutEditField.ROUNDS) },
+            onDecrement = { onAdjustSpecificField(WorkoutEditField.ROUNDS, -1) },
+            onIncrement = { onAdjustSpecificField(WorkoutEditField.ROUNDS, 1) },
+            minusTag = "workout_rounds_minus",
+            plusTag = "workout_rounds_plus",
+          )
+        }
+      }
+    }
+
+    // 4. Unified Action Dock
+    TimerActionDock(
+      isRunning = state.isRunning,
+      primaryLabel =
+        when {
+          state.isRunning -> "暂停训练"
+          state.phase == WorkoutPhase.IDLE -> "开始训练"
+          state.phase == WorkoutPhase.COMPLETED -> "再来一轮"
+          else -> "继续训练"
+        },
+      accentColor = if (state.isRunning) palette.accentDanger else palette.accentPrimary,
+      onReset = onReset,
+      onToggle = onToggle,
+      resetTag = "workout_reset",
+      toggleTag = "workout_toggle",
+      resetContentDesc = "重置锻炼计时",
+    )
+  }
+}
+
+@Composable
+private fun InlineStepperRow(
+  label: String,
+  subtitle: String,
+  valueText: String,
+  selected: Boolean,
+  onRowClick: () -> Unit,
+  onDecrement: () -> Unit,
+  onIncrement: () -> Unit,
+  minusTag: String,
+  plusTag: String,
+) {
+  val palette = LocalPodPalette.current
+  Row(
+    modifier =
+      Modifier.fillMaxWidth()
+        .clip(RoundedCornerShape(10.dp))
+        .clickable(onClick = onRowClick)
+        .padding(vertical = 2.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Column(modifier = Modifier.weight(1f)) {
+      Text(
+        text = label,
+        style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
+        color = if (selected) palette.accentPrimary else palette.lcdTextPrimary,
+      )
+      Text(
+        text = subtitle,
+        style = MaterialTheme.typography.labelSmall,
+        color = palette.lcdTextSecondary,
+      )
+    }
+
+    Text(
+      text = valueText,
+      style = TabularMediumStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
+      color = palette.lcdTextPrimary,
+    )
+
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      Surface(
+        color = palette.lcdSurfaceElevated,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, palette.lcdDivider),
+        modifier =
+          Modifier.size(48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onDecrement)
+            .testTag(minusTag),
+      ) {
+        Box(contentAlignment = Alignment.Center) {
+          Icon(
+            imageVector = Icons.Rounded.Remove,
+            contentDescription = "减少$label",
+            tint = palette.lcdTextPrimary,
+            modifier = Modifier.size(18.dp),
+          )
+        }
+      }
+      Surface(
+        color = palette.lcdSurfaceElevated,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, palette.lcdDivider),
+        modifier =
+          Modifier.size(48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onIncrement)
+            .testTag(plusTag),
+      ) {
+        Box(contentAlignment = Alignment.Center) {
+          Icon(
+            imageVector = Icons.Rounded.Add,
+            contentDescription = "增加$label",
+            tint = palette.accentPrimary,
+            modifier = Modifier.size(18.dp),
+          )
+        }
       }
     }
   }
@@ -248,7 +678,6 @@ private fun HealthRhythmPane(
 ) {
   val palette = LocalPodPalette.current
 
-  // Progress from 0.0 to 1.0 (0s -> 120s)
   val elapsedSec = (120 - state.remainingSeconds).coerceIn(0, 120)
   val progress = (elapsedSec.toFloat() / 120f).coerceIn(0f, 1f)
 
@@ -277,7 +706,6 @@ private fun HealthRhythmPane(
     label = "healthPhaseColor",
   )
 
-  // Dynamic Rainbow Gradient Brush for progress bar: Cool Cyan -> Violet -> Warm Gold/Coral
   val rainbowColors = remember {
     listOf(
       Color(0xFF00B4DB),
@@ -293,74 +721,88 @@ private fun HealthRhythmPane(
 
   Column(
     modifier = modifier.verticalScroll(rememberScrollState()),
-    verticalArrangement = Arrangement.spacedBy(10.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    // Minimal Header Card
+    // 1. Clean Header Summary
     Surface(
       color = palette.lcdSurface,
-      shape = RoundedCornerShape(12.dp),
+      shape = RoundedCornerShape(16.dp),
+      border = BorderStroke(1.dp, palette.lcdDivider),
       modifier = Modifier.fillMaxWidth(),
     ) {
       Row(
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Icon(
-            imageVector = Icons.Rounded.Favorite,
-            contentDescription = null,
-            tint = phaseColor,
-            modifier = Modifier.size(17.dp),
-          )
-          Spacer(modifier = Modifier.width(6.dp))
-          Text(
-            text = "2分钟律动训练",
-            style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Bold),
-            color = palette.lcdTextPrimary,
-          )
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Box(
+            modifier =
+              Modifier.size(32.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(phaseColor.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Favorite,
+              contentDescription = null,
+              tint = phaseColor,
+              modifier = Modifier.size(18.dp),
+            )
+          }
+          Column {
+            Text(
+              text = "2 分钟律动训练",
+              style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Bold),
+              color = palette.lcdTextPrimary,
+            )
+            Text(
+              text = "跟随圆环缩放与色彩节律",
+              style = MaterialTheme.typography.labelSmall,
+              color = palette.lcdTextSecondary,
+            )
+          }
         }
         Text(
           text = formatMinSec(state.remainingSeconds),
-          style = TabularSmallStyle.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp),
+          style = TabularMediumStyle.copy(fontWeight = FontWeight.Bold, fontSize = 16.sp),
           color = phaseColor,
         )
       }
     }
 
-    // Pure Visual Circle Visualizer (No redundant text cues)
+    // 2. Pure Visual Circle Visualizer Centerpiece (No redundant phase text labels)
     Surface(
       color = palette.lcdSurface,
-      shape = RoundedCornerShape(16.dp),
+      shape = RoundedCornerShape(22.dp),
+      border = BorderStroke(1.dp, palette.lcdDivider),
       modifier = Modifier.fillMaxWidth(),
     ) {
       Box(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
         contentAlignment = Alignment.Center,
       ) {
         Box(
-          modifier = Modifier.size(144.dp),
+          modifier = Modifier.size(176.dp),
           contentAlignment = Alignment.Center,
         ) {
           Canvas(modifier = Modifier.fillMaxSize()) {
-            val stroke = 10.dp.toPx()
+            val stroke = 11.dp.toPx()
             val maxRadius = size.minDimension / 2f - stroke
-            val activeRadius = (maxRadius * ringScale).coerceAtLeast(16.dp.toPx())
+            val activeRadius = (maxRadius * ringScale).coerceAtLeast(18.dp.toPx())
 
-            // Outer reference ring showing original relaxed size
             drawCircle(
               color = palette.lcdDivider.copy(alpha = 0.7f),
               radius = maxRadius,
               style = Stroke(width = 2.dp.toPx()),
             )
-
-            // Soft inner translucent pulse fill
             drawCircle(
               color = phaseColor.copy(alpha = if (state.phase == HealthRhythmPhase.SQUEEZE) 0.18f else 0.10f),
               radius = activeRadius,
             )
-
-            // Active contracting / expanding ring
             drawCircle(
               color = phaseColor,
               radius = activeRadius,
@@ -372,27 +814,28 @@ private fun HealthRhythmPane(
             text =
               if (state.isRunning) "${state.actionRemainingSeconds}s"
               else formatMinSec(state.remainingSeconds),
-            style = TabularDisplayStyle.copy(fontSize = 26.sp, fontWeight = FontWeight.Bold),
+            style = TabularDisplayStyle.copy(fontSize = 30.sp, fontWeight = FontWeight.Bold),
             color = phaseColor,
           )
         }
       }
     }
 
-    // Colorful Gradient Progress Bar (0s to 120s)
+    // 3. Colorful Gradient Progress Bar
     Surface(
       color = palette.lcdSurface,
-      shape = RoundedCornerShape(12.dp),
+      shape = RoundedCornerShape(16.dp),
+      border = BorderStroke(1.dp, palette.lcdDivider),
       modifier = Modifier.fillMaxWidth(),
     ) {
-      Column(modifier = Modifier.padding(10.dp)) {
+      Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Text(
-            text = "${(progress * 100).toInt()}%",
+            text = "训练总进度 ${(progress * 100).toInt()}%",
             style = TabularSmallStyle.copy(fontWeight = FontWeight.SemiBold),
             color = palette.lcdTextSecondary,
           )
@@ -403,13 +846,11 @@ private fun HealthRhythmPane(
           )
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
-
         Box(
           modifier =
             Modifier.fillMaxWidth()
               .height(10.dp)
-              .clip(RoundedCornerShape(5.dp))
+              .clip(RoundedCornerShape(999.dp))
               .background(palette.lcdDivider)
         ) {
           if (progress > 0f) {
@@ -417,7 +858,7 @@ private fun HealthRhythmPane(
               modifier =
                 Modifier.fillMaxWidth(progress)
                   .height(10.dp)
-                  .clip(RoundedCornerShape(5.dp))
+                  .clip(RoundedCornerShape(999.dp))
                   .background(gradientBrush)
             )
           }
@@ -425,184 +866,77 @@ private fun HealthRhythmPane(
       }
     }
 
-    // Controls: Reset / Start-Pause
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      Box(
-        modifier =
-          Modifier.size(48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(palette.lcdSurfaceElevated)
-            .border(1.dp, palette.lcdDivider, RoundedCornerShape(12.dp))
-            .clickable(onClick = onReset)
-            .testTag("health_reset"),
-        contentAlignment = Alignment.Center,
-      ) {
-        Icon(
-          imageVector = Icons.Rounded.Refresh,
-          contentDescription = "重置训练",
-          tint = palette.lcdTextPrimary,
-          modifier = Modifier.size(20.dp),
-        )
-      }
-
-      Button(
-        onClick = onToggle,
-        colors =
-          ButtonDefaults.buttonColors(
-            containerColor = if (state.isRunning) palette.accentDanger else palette.accentPrimary,
-            contentColor = if (palette.isDarkLcd) palette.lcdBackground else palette.lcdSurfaceElevated,
-          ),
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.weight(1f).height(48.dp).testTag("health_toggle"),
-      ) {
-        Icon(
-          imageVector = if (state.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-          contentDescription = null,
-          modifier = Modifier.size(20.dp),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-          text =
-            when {
-              state.isRunning -> "暂停"
-              state.isCompleted -> "再来一次"
-              else -> "开始"
-            },
-          style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
-        )
-      }
-    }
+    // 4. Unified Action Dock
+    TimerActionDock(
+      isRunning = state.isRunning,
+      primaryLabel =
+        when {
+          state.isRunning -> "暂停"
+          state.isCompleted -> "再来一次"
+          else -> "开始训练"
+        },
+      accentColor = if (state.isRunning) palette.accentDanger else palette.accentPrimary,
+      onReset = onReset,
+      onToggle = onToggle,
+      resetTag = "health_reset",
+      toggleTag = "health_toggle",
+      resetContentDesc = "重置律动训练",
+    )
   }
 }
 
 @Composable
-private fun WorkoutIntervalPane(
-  state: WorkoutTimerUiState,
-  onSelectField: (WorkoutEditField) -> Unit,
-  onAdjustField: (Int) -> Unit,
-  onApplyPlan: (WorkoutPlan) -> Unit,
-  onSavePlan: (String) -> Unit,
-  onDeletePlan: (String) -> Unit,
+private fun FocusCountdownPane(
+  state: FocusTimerUiState,
+  onSetMinutes: (Int) -> Unit,
   onToggle: () -> Unit,
   onReset: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val palette = LocalPodPalette.current
-  var showSaveDialog by remember { mutableStateOf(false) }
-
-  if (showSaveDialog) {
-    SavePlanDialog(
-      defaultName = "训练 ${state.workSeconds}s/${state.restSeconds}s × ${state.totalRounds}组",
-      onDismiss = { showSaveDialog = false },
-      onConfirm = { name ->
-        onSavePlan(name)
-        showSaveDialog = false
-      },
-    )
-  }
-
-  val phaseColor by
-    animateColorAsState(
-      targetValue =
-        when (state.phase) {
-          WorkoutPhase.WORK -> palette.accentPrimary
-          WorkoutPhase.REST -> palette.accentPositive
-          WorkoutPhase.PREP -> palette.accentWarning
-          WorkoutPhase.COMPLETED -> palette.accentSecondary
-          WorkoutPhase.IDLE -> palette.lcdTextPrimary
-        },
-      label = "workoutPhaseColor",
-    )
-
-  val phaseMax =
-    when (state.phase) {
-      WorkoutPhase.WORK -> state.workSeconds.coerceAtLeast(1)
-      WorkoutPhase.REST -> state.restSeconds.coerceAtLeast(1)
-      WorkoutPhase.PREP -> 3
-      else -> state.workSeconds.coerceAtLeast(1)
-    }
-  val progress = (state.remainingSeconds.toFloat() / phaseMax.toFloat()).coerceIn(0f, 1f)
+  val totalSec = (state.durationMinutes * 60).coerceAtLeast(1)
+  val targetProgress = (state.remainingSeconds.toFloat() / totalSec.toFloat()).coerceIn(0f, 1f)
+  val animatedProgress by animateFloatAsState(
+    targetValue = targetProgress,
+    animationSpec = tween(250),
+    label = "focusProgress",
+  )
+  val activeColor = if (state.isCompleted) palette.accentPositive else palette.accentSecondary
 
   Column(
     modifier = modifier.verticalScroll(rememberScrollState()),
-    verticalArrangement = Arrangement.spacedBy(8.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    // Header for presets & custom plans
+    // 1. Quick Duration Presets
     Row(
       modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      Text(
-        text = "预设与自定义计划",
-        style = MaterialTheme.typography.labelMedium,
-        color = palette.lcdTextSecondary,
-      )
-      if (state.phase == WorkoutPhase.IDLE) {
-        Row(
-          modifier =
-            Modifier.clip(RoundedCornerShape(6.dp))
-              .background(palette.accentPrimary.copy(alpha = 0.15f))
-              .clickable { showSaveDialog = true }
-              .padding(horizontal = 8.dp, vertical = 2.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Icon(
-            imageVector = Icons.Rounded.Add,
-            contentDescription = "保存当前方案",
-            tint = palette.accentPrimary,
-            modifier = Modifier.size(14.dp),
-          )
-          Spacer(modifier = Modifier.width(3.dp))
-          Text(
-            text = "保存当前方案",
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-            color = palette.accentPrimary,
-          )
+      listOf(5, 15, 25, 45).forEach { mins ->
+        PresetChip("${mins}m", state.durationMinutes == mins && !state.isRunning) {
+          onSetMinutes(mins)
         }
       }
     }
 
-    val allPlans = remember(state.customPlans) {
-      WorkoutPlan.BUILT_IN_PLANS + state.customPlans
-    }
-
-    LazyRow(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-      items(allPlans, key = { it.id }) { plan ->
-        val isSelected =
-          state.workSeconds == plan.workSeconds &&
-            state.restSeconds == plan.restSeconds &&
-            state.totalRounds == plan.totalRounds
-
-        PlanChip(
-          plan = plan,
-          isSelected = isSelected,
-          onSelect = { onApplyPlan(plan) },
-          onDelete = if (plan.isCustom) { { onDeletePlan(plan.id) } } else null,
-        )
-      }
-    }
-
-    // Active Timer Display Card
+    // 2. Hero Circular Focus Timer Card
     Surface(
       color = palette.lcdSurface,
-      shape = RoundedCornerShape(14.dp),
+      shape = RoundedCornerShape(22.dp),
+      border = BorderStroke(1.dp, palette.lcdDivider),
       modifier = Modifier.fillMaxWidth(),
     ) {
-      Row(
-        modifier = Modifier.padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+      Column(
+        modifier = Modifier.padding(18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
       ) {
-        // Circular Ring Timer
-        Box(modifier = Modifier.size(92.dp), contentAlignment = Alignment.Center) {
+        Box(
+          modifier = Modifier.size(188.dp),
+          contentAlignment = Alignment.Center,
+        ) {
           Canvas(modifier = Modifier.fillMaxSize()) {
-            val stroke = 7.dp.toPx()
+            val stroke = 10.dp.toPx()
             drawArc(
               color = palette.lcdDivider,
               startAngle = -90f,
@@ -611,183 +945,374 @@ private fun WorkoutIntervalPane(
               style = Stroke(width = stroke, cap = StrokeCap.Round),
             )
             drawArc(
-              color = phaseColor,
+              color = activeColor,
               startAngle = -90f,
-              sweepAngle = 360f * progress,
+              sweepAngle = 360f * animatedProgress,
               useCenter = false,
               style = Stroke(width = stroke, cap = StrokeCap.Round),
             )
           }
-          Icon(
-            imageVector = Icons.Rounded.FitnessCenter,
-            contentDescription = null,
-            tint = phaseColor,
-            modifier = Modifier.size(26.dp),
-          )
-        }
 
-        Spacer(modifier = Modifier.width(14.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+          Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
           ) {
             Box(
               modifier =
-                Modifier.clip(RoundedCornerShape(6.dp))
-                  .background(phaseColor.copy(alpha = 0.16f))
-                  .padding(horizontal = 8.dp, vertical = 2.dp)
+                Modifier.clip(RoundedCornerShape(999.dp))
+                  .background(activeColor.copy(alpha = 0.14f))
+                  .padding(horizontal = 10.dp, vertical = 2.dp)
             ) {
               Text(
-                text = state.phase.label,
-                style = MaterialTheme.typography.labelMedium,
-                color = phaseColor,
+                text =
+                  when {
+                    state.isCompleted -> "专注完成"
+                    state.isRunning -> "深度专注中"
+                    else -> "专注待机"
+                  },
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = activeColor,
               )
             }
             Text(
-              text = "第 ${state.currentRound}/${state.totalRounds} 组",
-              style = TabularSmallStyle.copy(fontWeight = FontWeight.SemiBold),
+              text = formatMinSec(state.remainingSeconds),
+              style = TabularDisplayStyle.copy(fontSize = 42.sp, fontWeight = FontWeight.Bold),
+              color = if (state.isCompleted) palette.accentPositive else palette.lcdTextPrimary,
+            )
+            Text(
+              text = "目标 ${state.durationMinutes} 分钟",
+              style = TabularSmallStyle,
               color = palette.lcdTextSecondary,
             )
           }
+        }
 
-          Spacer(modifier = Modifier.height(4.dp))
-
-          Text(
-            text = formatMinSec(state.remainingSeconds),
-            style = TabularDisplayStyle.copy(fontSize = 40.sp),
-            color = phaseColor,
-          )
-
+        // Direct -1 / +1 minute adjustment when idle
+        AnimatedVisibility(
+          visible = !state.isRunning,
+          enter = fadeIn() + expandVertically(),
+          exit = fadeOut() + shrinkVertically(),
+        ) {
           Row(
             modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Surface(
+              color = palette.lcdSurfaceElevated,
+              shape = RoundedCornerShape(12.dp),
+              border = BorderStroke(1.dp, palette.lcdDivider),
+              modifier =
+                Modifier.height(48.dp)
+                  .clip(RoundedCornerShape(12.dp))
+                  .clickable { onSetMinutes(state.durationMinutes - 1) }
+                  .testTag("focus_minus_min"),
+            ) {
+              Row(
+                modifier = Modifier.padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+              ) {
+                Icon(Icons.Rounded.Remove, contentDescription = "减少1分钟", tint = palette.lcdTextPrimary, modifier = Modifier.size(16.dp))
+                Text("-1m", style = TabularSmallStyle.copy(fontWeight = FontWeight.Bold), color = palette.lcdTextPrimary)
+              }
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+              text = "${state.durationMinutes} 分钟",
+              style = TabularMediumStyle.copy(fontWeight = FontWeight.Bold),
+              color = palette.lcdTextPrimary,
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Surface(
+              color = palette.lcdSurfaceElevated,
+              shape = RoundedCornerShape(12.dp),
+              border = BorderStroke(1.dp, palette.lcdDivider),
+              modifier =
+                Modifier.height(48.dp)
+                  .clip(RoundedCornerShape(12.dp))
+                  .clickable { onSetMinutes(state.durationMinutes + 1) }
+                  .testTag("focus_plus_min"),
+            ) {
+              Row(
+                modifier = Modifier.padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+              ) {
+                Icon(Icons.Rounded.Add, contentDescription = "增加1分钟", tint = activeColor, modifier = Modifier.size(16.dp))
+                Text("+1m", style = TabularSmallStyle.copy(fontWeight = FontWeight.Bold), color = activeColor)
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // 3. Unified Action Dock
+    TimerActionDock(
+      isRunning = state.isRunning,
+      primaryLabel =
+        when {
+          state.isRunning -> "暂停专注"
+          state.isCompleted -> "再来一次"
+          else -> "开始专注"
+        },
+      accentColor = if (state.isRunning) palette.accentDanger else activeColor,
+      onReset = onReset,
+      onToggle = onToggle,
+      resetTag = "focus_reset",
+      toggleTag = "focus_toggle",
+      resetContentDesc = "重置专注倒计时",
+    )
+  }
+}
+
+@Composable
+private fun WorkoutHistoryPane(
+  records: List<WorkoutRecord>,
+  onClearHistory: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val palette = LocalPodPalette.current
+  var showClearConfirm by remember { mutableStateOf(false) }
+
+  if (showClearConfirm) {
+    AlertDialog(
+      onDismissRequest = { showClearConfirm = false },
+      title = { Text("清空训练记录", style = MaterialTheme.typography.titleMedium) },
+      text = { Text("确定要清除所有已记录的锻炼完成历史吗？", style = MaterialTheme.typography.bodyMedium) },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            onClearHistory()
+            showClearConfirm = false
+          }
+        ) {
+          Text("确认清空", color = palette.accentDanger)
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { showClearConfirm = false }) {
+          Text("取消")
+        }
+      },
+    )
+  }
+
+  val totalTimeSec = records.sumOf { it.totalElapsedSeconds }
+  val totalTimeMin = totalTimeSec / 60
+
+  Column(
+    modifier = modifier.verticalScroll(rememberScrollState()),
+    verticalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    // 2-Column Summary Header Card
+    Surface(
+      color = palette.lcdSurface,
+      shape = RoundedCornerShape(18.dp),
+      border = BorderStroke(1.dp, palette.lcdDivider),
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Row(
+        modifier = Modifier.padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "完成次数",
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.lcdTextSecondary,
+          )
+          Text(
+            text = "${records.size} 次",
+            style = TabularDisplayStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold),
+            color = palette.accentPrimary,
+          )
+        }
+        Box(
+          modifier = Modifier.width(1.dp).height(34.dp).background(palette.lcdDivider)
+        )
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "累计训练",
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.lcdTextSecondary,
+          )
+          Text(
+            text = if (totalTimeMin > 0) "${totalTimeMin} 分钟" else "${totalTimeSec} 秒",
+            style = TabularDisplayStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold),
+            color = palette.lcdTextPrimary,
+          )
+        }
+        if (records.isNotEmpty()) {
+          IconButton(
+            onClick = { showClearConfirm = true },
+            modifier = Modifier.testTag("history_clear_button"),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Delete,
+              contentDescription = "清空记录",
+              tint = palette.accentDanger,
+              modifier = Modifier.size(20.dp),
+            )
+          }
+        }
+      }
+    }
+
+    if (records.isEmpty()) {
+      Surface(
+        color = palette.lcdSurface,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, palette.lcdDivider),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp, horizontal = 20.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Box(
+            modifier =
+              Modifier.size(52.dp)
+                .clip(CircleShape)
+                .background(palette.accentPrimary.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.FitnessCenter,
+              contentDescription = null,
+              tint = palette.accentPrimary,
+              modifier = Modifier.size(26.dp),
+            )
+          }
+          Text(
+            text = "暂无锻炼记录",
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = palette.lcdTextPrimary,
+          )
+          Text(
+            text = "每次完整结束一套间歇训练，系统会自动为你保存打卡记录。",
+            style = MaterialTheme.typography.bodyMedium,
+            color = palette.lcdTextSecondary,
+          )
+        }
+      }
+    } else {
+      records.forEach { record ->
+        Surface(
+          color = palette.lcdSurface,
+          shape = RoundedCornerShape(14.dp),
+          border = BorderStroke(1.dp, palette.lcdDivider),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
           ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Box(
+                  modifier =
+                    Modifier.clip(RoundedCornerShape(6.dp))
+                      .background(palette.accentPositive.copy(alpha = 0.14f))
+                      .padding(horizontal = 7.dp, vertical = 2.dp)
+                ) {
+                  Text(
+                    text = record.formattedDate(),
+                    style = TabularSmallStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+                    color = palette.accentPositive,
+                  )
+                }
+                Text(
+                  text = record.planName,
+                  style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
+                  color = palette.lcdTextPrimary,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
+              Text(
+                text = "${record.totalRounds} 组 · 锻炼 ${record.workSeconds}s / 休息 ${record.restSeconds}s",
+                style = TabularSmallStyle,
+                color = palette.lcdTextSecondary,
+              )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
             Text(
-              text = "方案: ${state.currentPlanName}",
-              style = TabularSmallStyle,
+              text = record.formattedElapsed(),
+              style = TabularMediumStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
               color = palette.accentPrimary,
-            )
-            Text(
-              text = "累计 ${formatMinSec(state.totalElapsedSeconds)}",
-              style = TabularSmallStyle,
-              color = palette.lcdTextSecondary,
             )
           }
         }
       }
     }
+  }
+}
 
-    // Config Fields (clickable for Click Wheel dialing when idle)
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
+@Composable
+private fun TimerActionDock(
+  isRunning: Boolean,
+  primaryLabel: String,
+  accentColor: Color,
+  onReset: () -> Unit,
+  onToggle: () -> Unit,
+  resetTag: String,
+  toggleTag: String,
+  resetContentDesc: String,
+) {
+  val palette = LocalPodPalette.current
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Surface(
+      color = palette.lcdSurfaceElevated,
+      shape = RoundedCornerShape(14.dp),
+      border = BorderStroke(1.dp, palette.lcdDivider),
+      modifier =
+        Modifier.size(52.dp)
+          .clip(RoundedCornerShape(14.dp))
+          .clickable(onClick = onReset)
+          .testTag(resetTag),
     ) {
-      WorkoutFieldCard(
-        label = "锻炼",
-        value = "${state.workSeconds}s",
-        selected = state.editField == WorkoutEditField.WORK && state.phase == WorkoutPhase.IDLE,
-        enabled = state.phase == WorkoutPhase.IDLE,
-        onClick = { onSelectField(WorkoutEditField.WORK) },
-        modifier = Modifier.weight(1f),
-      )
-      WorkoutFieldCard(
-        label = "休息",
-        value = "${state.restSeconds}s",
-        selected = state.editField == WorkoutEditField.REST && state.phase == WorkoutPhase.IDLE,
-        enabled = state.phase == WorkoutPhase.IDLE,
-        onClick = { onSelectField(WorkoutEditField.REST) },
-        modifier = Modifier.weight(1f),
-      )
-      WorkoutFieldCard(
-        label = "组数",
-        value = "${state.totalRounds}组",
-        selected = state.editField == WorkoutEditField.ROUNDS && state.phase == WorkoutPhase.IDLE,
-        enabled = state.phase == WorkoutPhase.IDLE,
-        onClick = { onSelectField(WorkoutEditField.ROUNDS) },
-        modifier = Modifier.weight(1f),
-      )
+      Box(contentAlignment = Alignment.Center) {
+        Icon(
+          imageVector = Icons.Rounded.Refresh,
+          contentDescription = resetContentDesc,
+          tint = palette.lcdTextPrimary,
+          modifier = Modifier.size(22.dp),
+        )
+      }
     }
 
-    // Controls: - / Start-Pause / Reset / +
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-      verticalAlignment = Alignment.CenterVertically,
+    Button(
+      onClick = onToggle,
+      colors =
+        ButtonDefaults.buttonColors(
+          containerColor = accentColor,
+          contentColor = if (palette.isDarkLcd) palette.lcdBackground else palette.lcdSurfaceElevated,
+        ),
+      shape = RoundedCornerShape(14.dp),
+      modifier = Modifier.weight(1f).height(52.dp).testTag(toggleTag),
     ) {
-      if (state.phase == WorkoutPhase.IDLE) {
-        Box(
-          modifier =
-            Modifier.size(48.dp)
-              .clip(RoundedCornerShape(12.dp))
-              .background(palette.lcdSurfaceElevated)
-              .border(1.dp, palette.lcdDivider, RoundedCornerShape(12.dp))
-              .clickable { onAdjustField(-1) }
-              .testTag("workout_minus"),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text("−", style = MaterialTheme.typography.titleMedium, color = palette.lcdTextPrimary)
-        }
-      } else {
-        Box(
-          modifier =
-            Modifier.size(48.dp)
-              .clip(RoundedCornerShape(12.dp))
-              .background(palette.lcdSurfaceElevated)
-              .border(1.dp, palette.lcdDivider, RoundedCornerShape(12.dp))
-              .clickable(onClick = onReset)
-              .testTag("workout_reset"),
-          contentAlignment = Alignment.Center,
-        ) {
-          Icon(Icons.Rounded.Refresh, contentDescription = "重置锻炼计时", tint = palette.lcdTextPrimary, modifier = Modifier.size(20.dp))
-        }
-      }
-
-      Button(
-        onClick = onToggle,
-        colors =
-          ButtonDefaults.buttonColors(
-            containerColor = if (state.isRunning) palette.accentDanger else palette.accentPrimary,
-            contentColor = if (palette.isDarkLcd) palette.lcdBackground else palette.lcdSurfaceElevated,
-          ),
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.weight(1f).height(48.dp).testTag("workout_toggle"),
-      ) {
-        Icon(
-          imageVector = if (state.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-          contentDescription = null,
-          modifier = Modifier.size(20.dp),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-          text =
-            when {
-              state.isRunning -> "暂停计时"
-              state.phase == WorkoutPhase.IDLE -> "开始锻炼 (▶❚❚)"
-              state.phase == WorkoutPhase.COMPLETED -> "再来一轮"
-              else -> "继续锻炼"
-            },
-          style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.5.sp),
-        )
-      }
-
-      if (state.phase == WorkoutPhase.IDLE) {
-        Box(
-          modifier =
-            Modifier.size(48.dp)
-              .clip(RoundedCornerShape(12.dp))
-              .background(palette.lcdSurfaceElevated)
-              .border(1.dp, palette.lcdDivider, RoundedCornerShape(12.dp))
-              .clickable { onAdjustField(1) }
-              .testTag("workout_plus"),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text("+", style = MaterialTheme.typography.titleMedium, color = palette.lcdTextPrimary)
-        }
-      }
+      Icon(
+        imageVector = if (isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+        contentDescription = null,
+        modifier = Modifier.size(20.dp),
+      )
+      Spacer(modifier = Modifier.width(6.dp))
+      Text(
+        text = primaryLabel,
+        style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
+      )
     }
   }
 }
@@ -800,49 +1325,42 @@ private fun PlanChip(
   onDelete: (() -> Unit)?,
 ) {
   val palette = LocalPodPalette.current
-  Row(
+  Surface(
+    color = if (isSelected) palette.accentPrimary.copy(alpha = 0.16f) else palette.lcdSurface,
+    shape = RoundedCornerShape(12.dp),
+    border = BorderStroke(1.dp, if (isSelected) palette.accentPrimary else palette.lcdDivider),
     modifier =
-      Modifier.height(38.dp)
-        .clip(RoundedCornerShape(10.dp))
-        .background(if (isSelected) palette.accentPrimary.copy(alpha = 0.22f) else palette.lcdSurface)
-        .border(
-          1.dp,
-          if (isSelected) palette.accentPrimary else palette.lcdDivider,
-          RoundedCornerShape(10.dp),
-        )
-        .clickable(onClick = onSelect)
-        .padding(horizontal = 10.dp),
-    verticalAlignment = Alignment.CenterVertically,
+      Modifier.height(48.dp)
+        .clip(RoundedCornerShape(12.dp))
+        .clickable(onClick = onSelect),
   ) {
-    if (plan.isCustom) {
-      Icon(
-        imageVector = Icons.Rounded.Bookmark,
-        contentDescription = null,
-        tint = if (isSelected) palette.accentPrimary else palette.accentSecondary,
-        modifier = Modifier.size(13.dp),
-      )
-      Spacer(modifier = Modifier.width(4.dp))
-    }
-    Text(
-      text = plan.name,
-      style = TabularSmallStyle.copy(fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium),
-      color = if (isSelected) palette.accentPrimary else palette.lcdTextPrimary,
-    )
-    if (onDelete != null) {
-      Spacer(modifier = Modifier.width(4.dp))
-      Box(
-        modifier =
-          Modifier.size(18.dp)
-            .clip(RoundedCornerShape(9.dp))
-            .clickable(onClick = onDelete),
-        contentAlignment = Alignment.Center,
-      ) {
+    Row(
+      modifier = Modifier.padding(start = 12.dp, end = if (onDelete != null) 4.dp else 12.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      if (plan.isCustom) {
         Icon(
-          imageVector = Icons.Rounded.Close,
-          contentDescription = "删除计划",
-          tint = palette.lcdTextSecondary,
-          modifier = Modifier.size(12.dp),
+          imageVector = Icons.Rounded.Bookmark,
+          contentDescription = null,
+          tint = if (isSelected) palette.accentPrimary else palette.accentSecondary,
+          modifier = Modifier.size(14.dp),
         )
+        Spacer(modifier = Modifier.width(5.dp))
+      }
+      Text(
+        text = plan.name,
+        style = TabularSmallStyle.copy(fontSize = 12.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium),
+        color = if (isSelected) palette.accentPrimary else palette.lcdTextPrimary,
+      )
+      if (onDelete != null) {
+        IconButton(onClick = onDelete) {
+          Icon(
+            imageVector = Icons.Rounded.Close,
+            contentDescription = "删除计划",
+            tint = palette.lcdTextSecondary,
+            modifier = Modifier.size(15.dp),
+          )
+        }
       }
     }
   }
@@ -884,365 +1402,29 @@ private fun SavePlanDialog(
 }
 
 @Composable
-private fun WorkoutHistoryPane(
-  records: List<WorkoutRecord>,
-  onClearHistory: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val palette = LocalPodPalette.current
-  var showClearConfirm by remember { mutableStateOf(false) }
-
-  if (showClearConfirm) {
-    AlertDialog(
-      onDismissRequest = { showClearConfirm = false },
-      title = { Text("清空训练记录", style = MaterialTheme.typography.titleMedium) },
-      text = { Text("确定要清除所有已记录的锻炼完成历史吗？", style = MaterialTheme.typography.bodyMedium) },
-      confirmButton = {
-        TextButton(
-          onClick = {
-            onClearHistory()
-            showClearConfirm = false
-          }
-        ) {
-          Text("确认清空", color = palette.accentDanger)
-        }
-      },
-      dismissButton = {
-        TextButton(onClick = { showClearConfirm = false }) {
-          Text("取消")
-        }
-      },
-    )
-  }
-
-  val totalTimeSec = records.sumOf { it.totalElapsedSeconds }
-  val totalTimeMin = totalTimeSec / 60
-
-  Column(
-    modifier = modifier.verticalScroll(rememberScrollState()),
-    verticalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    // Summary Card
-    Surface(
-      color = palette.lcdSurface,
-      shape = RoundedCornerShape(12.dp),
-      modifier = Modifier.fillMaxWidth(),
-    ) {
-      Row(
-        modifier = Modifier.padding(12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Icon(Icons.Rounded.History, contentDescription = null, tint = palette.accentPrimary, modifier = Modifier.size(20.dp))
-          Spacer(modifier = Modifier.width(8.dp))
-          Column {
-            Text(
-              text = "训练历史统计",
-              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-              color = palette.lcdTextPrimary,
-            )
-            Text(
-              text = "共完成 ${records.size} 次 · 累计运动 ${totalTimeMin} 分钟",
-              style = TabularSmallStyle,
-              color = palette.lcdTextSecondary,
-            )
-          }
-        }
-        if (records.isNotEmpty()) {
-          Box(
-            modifier =
-              Modifier.clip(RoundedCornerShape(6.dp))
-                .background(palette.accentDanger.copy(alpha = 0.12f))
-                .clickable { showClearConfirm = true }
-                .padding(horizontal = 8.dp, vertical = 4.dp)
-          ) {
-            Icon(
-              imageVector = Icons.Rounded.Delete,
-              contentDescription = "清空记录",
-              tint = palette.accentDanger,
-              modifier = Modifier.size(16.dp),
-            )
-          }
-        }
-      }
-    }
-
-    if (records.isEmpty()) {
-      Box(
-        modifier =
-          Modifier.fillMaxWidth()
-            .height(140.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(palette.lcdSurface),
-        contentAlignment = Alignment.Center,
-      ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-          Icon(Icons.Rounded.FitnessCenter, contentDescription = null, tint = palette.lcdTextSecondary, modifier = Modifier.size(32.dp))
-          Spacer(modifier = Modifier.height(8.dp))
-          Text(
-            text = "暂无锻炼记录",
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = palette.lcdTextPrimary,
-          )
-          Spacer(modifier = Modifier.height(2.dp))
-          Text(
-            text = "每次完成一整套训练，就会自动为你记录哦！",
-            style = MaterialTheme.typography.labelSmall,
-            color = palette.lcdTextSecondary,
-          )
-        }
-      }
-    } else {
-      records.forEach { record ->
-        Surface(
-          color = palette.lcdSurface,
-          shape = RoundedCornerShape(10.dp),
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Row(
-            modifier = Modifier.padding(10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Column(modifier = Modifier.weight(1f)) {
-              Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                  modifier =
-                    Modifier.clip(RoundedCornerShape(4.dp))
-                      .background(palette.accentPositive.copy(alpha = 0.16f))
-                      .padding(horizontal = 6.dp, vertical = 1.dp)
-                ) {
-                  Text(
-                    text = record.formattedDate(),
-                    style = TabularSmallStyle.copy(fontSize = 11.sp),
-                    color = palette.accentPositive,
-                  )
-                }
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                  text = record.planName,
-                  style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.5.sp),
-                  color = palette.lcdTextPrimary,
-                )
-              }
-              Spacer(modifier = Modifier.height(3.dp))
-              Text(
-                text = "${record.totalRounds}组 · 锻炼 ${record.workSeconds}s / 休息 ${record.restSeconds}s",
-                style = TabularSmallStyle,
-                color = palette.lcdTextSecondary,
-              )
-            }
-            Text(
-              text = record.formattedElapsed(),
-              style = TabularMediumStyle.copy(fontWeight = FontWeight.Bold),
-              color = palette.accentPrimary,
-            )
-          }
-        }
-      }
-    }
-  }
-}
-
-@Composable
-private fun FocusCountdownPane(
-  state: FocusTimerUiState,
-  onSetMinutes: (Int) -> Unit,
-  onToggle: () -> Unit,
-  onReset: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val palette = LocalPodPalette.current
-  val totalSec = (state.durationMinutes * 60).coerceAtLeast(1)
-  val progress = (state.remainingSeconds.toFloat() / totalSec.toFloat()).coerceIn(0f, 1f)
-
-  Column(
-    modifier = modifier.verticalScroll(rememberScrollState()),
-    verticalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    // Quick minute presets
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-      listOf(5, 15, 25, 45).forEach { mins ->
-        PresetChip("${mins}m", state.durationMinutes == mins && !state.isRunning) {
-          onSetMinutes(mins)
-        }
-      }
-    }
-
-    Surface(
-      color = palette.lcdSurface,
-      shape = RoundedCornerShape(14.dp),
-      modifier = Modifier.fillMaxWidth(),
-    ) {
-      Column(
-        modifier = Modifier.padding(14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-      ) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Timer, contentDescription = null, tint = palette.accentSecondary, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-              text =
-                when {
-                  state.isCompleted -> "专注完成"
-                  state.isRunning -> "深度专注中"
-                  else -> "旋转轮盘设定分钟"
-                },
-              style = MaterialTheme.typography.labelMedium,
-              color = if (state.isCompleted) palette.accentPositive else palette.accentSecondary,
-            )
-          }
-          Text(
-            text = "${state.durationMinutes} MIN",
-            style = TabularSmallStyle,
-            color = palette.lcdTextSecondary,
-          )
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Text(
-          text = formatMinSec(state.remainingSeconds),
-          style = TabularDisplayStyle.copy(fontSize = 46.sp),
-          color = if (state.isCompleted) palette.accentPositive else palette.lcdTextPrimary,
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Sleek horizontal progress bar
-        Box(
-          modifier =
-            Modifier.fillMaxWidth()
-              .height(8.dp)
-              .clip(RoundedCornerShape(4.dp))
-              .background(palette.lcdDivider)
-        ) {
-          Box(
-            modifier =
-              Modifier.fillMaxWidth(progress)
-                .height(8.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(if (state.isCompleted) palette.accentPositive else palette.accentSecondary)
-          )
-        }
-      }
-    }
-
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      Box(
-        modifier =
-          Modifier.size(48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(palette.lcdSurfaceElevated)
-            .border(1.dp, palette.lcdDivider, RoundedCornerShape(12.dp))
-            .clickable(onClick = onReset)
-            .testTag("focus_reset"),
-        contentAlignment = Alignment.Center,
-      ) {
-        Icon(Icons.Rounded.Refresh, contentDescription = "重置专注倒计时", tint = palette.lcdTextPrimary, modifier = Modifier.size(20.dp))
-      }
-
-      Button(
-        onClick = onToggle,
-        colors =
-          ButtonDefaults.buttonColors(
-            containerColor = if (state.isRunning) palette.accentDanger else palette.accentSecondary,
-            contentColor = if (palette.isDarkLcd) palette.lcdBackground else palette.lcdSurfaceElevated,
-          ),
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.weight(1f).height(48.dp).testTag("focus_toggle"),
-      ) {
-        Icon(
-          imageVector = if (state.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-          contentDescription = null,
-          modifier = Modifier.size(20.dp),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-          text = if (state.isRunning) "暂停倒计时" else "开始专注",
-          style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
-        )
-      }
-    }
-  }
-}
-
-@Composable
 private fun androidx.compose.foundation.layout.RowScope.PresetChip(
   label: String,
   selected: Boolean,
   onClick: () -> Unit,
 ) {
   val palette = LocalPodPalette.current
-  Box(
+  Surface(
+    color = if (selected) palette.accentSecondary.copy(alpha = 0.16f) else palette.lcdSurface,
+    shape = RoundedCornerShape(12.dp),
+    border = BorderStroke(1.dp, if (selected) palette.accentSecondary else palette.lcdDivider),
     modifier =
       Modifier.weight(1f)
         .height(48.dp)
-        .clip(RoundedCornerShape(10.dp))
-        .background(if (selected) palette.accentPrimary.copy(alpha = 0.2f) else palette.lcdSurface)
-        .border(
-          1.dp,
-          if (selected) palette.accentPrimary else palette.lcdDivider,
-          RoundedCornerShape(10.dp),
-        )
+        .clip(RoundedCornerShape(12.dp))
         .clickable(onClick = onClick),
-    contentAlignment = Alignment.Center,
   ) {
-    Text(
-      text = label,
-      style = TabularSmallStyle.copy(fontWeight = FontWeight.SemiBold),
-      color = if (selected) palette.accentPrimary else palette.lcdTextSecondary,
-    )
-  }
-}
-
-@Composable
-private fun WorkoutFieldCard(
-  label: String,
-  value: String,
-  selected: Boolean,
-  enabled: Boolean,
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val palette = LocalPodPalette.current
-  Column(
-    modifier =
-      modifier
-        .height(54.dp)
-        .clip(RoundedCornerShape(10.dp))
-        .background(if (selected) palette.accentPrimary.copy(alpha = 0.16f) else palette.lcdSurface)
-        .border(
-          1.dp,
-          if (selected) palette.accentPrimary else palette.lcdDivider,
-          RoundedCornerShape(10.dp),
-        )
-        .clickable(enabled = enabled, onClick = onClick),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.Center,
-  ) {
-    Text(
-      text = label,
-      style = MaterialTheme.typography.labelSmall,
-      color = if (selected) palette.accentPrimary else palette.lcdTextSecondary,
-    )
-    Text(
-      text = value,
-      style = TabularMediumStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-      color = palette.lcdTextPrimary,
-    )
+    Box(contentAlignment = Alignment.Center) {
+      Text(
+        text = label,
+        style = TabularSmallStyle.copy(fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold),
+        color = if (selected) palette.accentSecondary else palette.lcdTextSecondary,
+      )
+    }
   }
 }
 

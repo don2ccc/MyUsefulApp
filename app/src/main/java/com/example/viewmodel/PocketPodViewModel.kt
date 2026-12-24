@@ -9,13 +9,22 @@ import com.example.audio.PitchDetector
 import com.example.audio.PitchReading
 import com.example.audio.PodAudioEngine
 import com.example.audio.TimerCue
+import com.example.data.CarCareDatabase
+import com.example.data.CarCareRepository
+import com.example.data.CarMaintenanceLogEntity
 import com.example.data.LocationWaypointRecord
 import com.example.data.PodPreferencesRepository
 import com.example.data.PodSettingsState
+import com.example.data.VehicleEntity
 import com.example.data.WorkoutPlan
 import com.example.data.WorkoutRecord
+import com.example.sensors.MagneticDetectorManager
+import com.example.sensors.MagneticDetectorState
+import com.example.sensors.MagneticFieldMath
 import com.example.sensors.OutdoorTelemetryManager
 import com.example.sensors.OutdoorTelemetryState
+import com.example.social.BombGuessOutcome
+import com.example.social.SocialPartyMath
 import com.example.ui.theme.ShellFinish
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -34,6 +43,9 @@ enum class PodScreen(val title: String, val badge: String) {
   OUTDOOR_LAB("户外助手", "GNSS"),
   PRODUCTIVITY("锻炼助手", "WORKOUT"),
   AR_MEASURE("AR 测距仪", "AR"),
+  MAGNET_DETECTOR("磁场探测", "MAG"),
+  CAR_CARE("爱车养护", "AUTO"),
+  SOCIAL_PARTY("社交场合", "PARTY"),
   SETTINGS("机身设置", "SETUP"),
 }
 
@@ -154,6 +166,47 @@ data class FocusTimerUiState(
   val isCompleted: Boolean = false,
 )
 
+enum class CarCareTab(val label: String) {
+  RADAR("保养雷达"),
+  LOGS("维保档案"),
+  EXPENSES("账单备忘"),
+}
+
+data class CarCareUiState(
+  val activeTab: CarCareTab = CarCareTab.RADAR,
+  val vehicles: List<VehicleEntity> = emptyList(),
+  val selectedVehicleId: Long? = null,
+  val logs: List<CarMaintenanceLogEntity> = emptyList(),
+) {
+  val selectedVehicle: VehicleEntity?
+    get() = vehicles.firstOrNull { it.id == selectedVehicleId } ?: vehicles.firstOrNull()
+}
+
+enum class SocialPartyTab(val label: String) {
+  DICE("摇骰子"),
+  BOTTLE("转瓶指人"),
+  BOMB("数字炸弹"),
+}
+
+data class SocialPartyUiState(
+  val activeTab: SocialPartyTab = SocialPartyTab.DICE,
+  val diceCount: Int = 2,
+  val diceValues: List<Int> = listOf(6, 1),
+  val isRollingDice: Boolean = false,
+  val diceStealthCovered: Boolean = false,
+  val isDiceHidden: Boolean = false,
+  val diceHistory: List<List<Int>> = emptyList(),
+  val bottleTargetAngle: Float = 0f,
+  val bottleSpinCount: Int = 0,
+  val bombMaxPreset: Int = 100,
+  val bombSecret: Int = SocialPartyMath.pickBombNumber(1, 100),
+  val bombMinBound: Int = 1,
+  val bombMaxBound: Int = 100,
+  val bombAttempts: Int = 0,
+  val bombHitNumber: Int? = null,
+  val bombStatusHint: String = "轮流输入区间内的数字，避开隐藏炸弹",
+)
+
 data class PodMainUiState(
   val currentScreen: PodScreen = PodScreen.MAIN_MENU,
   val mainMenuIndex: Int = 0,
@@ -168,14 +221,18 @@ data class PodMainUiState(
   val focus: FocusTimerUiState = FocusTimerUiState(),
   val health: HealthTimerUiState = HealthTimerUiState(),
   val locationWaypoints: List<LocationWaypointRecord> = emptyList(),
+  val carCare: CarCareUiState = CarCareUiState(),
+  val socialParty: SocialPartyUiState = SocialPartyUiState(),
   val hapticPulseCounter: Long = 0L,
 )
 
 class PocketPodViewModel(application: Application) : AndroidViewModel(application) {
   private val prefsRepo = PodPreferencesRepository(application)
+  private val carCareRepo = CarCareRepository(CarCareDatabase.getInstance(application).carCareDao())
   private val audioEngine = PodAudioEngine()
   private val pitchDetector = PitchDetector()
   val outdoorManager = OutdoorTelemetryManager(application)
+  val magnetManager = MagneticDetectorManager(application)
 
   val settings: StateFlow<PodSettingsState> =
     prefsRepo.settingsFlow.stateIn(
@@ -185,6 +242,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
     )
 
   val outdoorState: StateFlow<OutdoorTelemetryState> = outdoorManager.state
+  val magnetState: StateFlow<MagneticDetectorState> = magnetManager.state
 
   private val _uiState = MutableStateFlow(PodMainUiState())
   val uiState: StateFlow<PodMainUiState> = _uiState.asStateFlow()
@@ -194,6 +252,8 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
   private var workoutJob: Job? = null
   private var focusJob: Job? = null
   private var healthJob: Job? = null
+  private var magnetFeedbackJob: Job? = null
+  private var diceRollJob: Job? = null
   private var tapTimestamps = ArrayDeque<Long>()
 
   init {
@@ -241,6 +301,25 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
         }
       }
     }
+    viewModelScope.launch {
+      carCareRepo.vehiclesFlow.collect { vehiclesList ->
+        _uiState.update { ui ->
+          val nextSelectedId =
+            ui.carCare.selectedVehicleId?.takeIf { id -> vehiclesList.any { it.id == id } }
+              ?: vehiclesList.firstOrNull()?.id
+          ui.copy(
+            carCare = ui.carCare.copy(vehicles = vehiclesList, selectedVehicleId = nextSelectedId)
+          )
+        }
+      }
+    }
+    viewModelScope.launch {
+      carCareRepo.allLogsFlow.collect { logsList ->
+        _uiState.update { ui ->
+          ui.copy(carCare = ui.carCare.copy(logs = logsList))
+        }
+      }
+    }
     outdoorManager.checkPermission()
   }
 
@@ -264,15 +343,55 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
         outdoorManager.startLocationUpdates()
       }
     }
+    if (screen == PodScreen.MAGNET_DETECTOR) {
+      startMagnetDetection()
+    } else {
+      stopMagnetDetection()
+    }
   }
 
   fun goToMainMenu() {
     triggerFeedback()
+    stopMagnetDetection()
     _uiState.update { it.copy(currentScreen = PodScreen.MAIN_MENU) }
   }
 
+  fun startMagnetDetection() {
+    magnetManager.startScanning()
+    if (magnetFeedbackJob?.isActive == true) return
+    magnetFeedbackJob =
+      viewModelScope.launch {
+        while (isActive) {
+          val st = magnetState.value
+          if (st.hasSensor && st.isScanning && !st.isCalibrating) {
+            val intervalMs = MagneticFieldMath.computeGeigerIntervalMs(st.deltaUt, st.thresholdUt)
+            if (intervalMs != null) {
+              val intensity = ((st.deltaUt - st.thresholdUt * 0.5f) / (st.thresholdUt * 3f)).coerceIn(0f, 1f)
+              if (st.audioFeedbackEnabled) {
+                audioEngine.playGeigerTick(intensity)
+              }
+              if (st.hapticFeedbackEnabled && settings.value.hapticsEnabled) {
+                _uiState.update { it.copy(hapticPulseCounter = it.hapticPulseCounter + 1) }
+              }
+              delay(intervalMs)
+            } else {
+              delay(90L)
+            }
+          } else {
+            delay(120L)
+          }
+        }
+      }
+  }
+
+  fun stopMagnetDetection() {
+    magnetFeedbackJob?.cancel()
+    magnetFeedbackJob = null
+    magnetManager.stopScanning()
+  }
+
   fun selectMainMenuIndex(index: Int) {
-    val clamped = index.coerceIn(0, 4)
+    val clamped = index.coerceIn(0, 5)
     if (clamped != _uiState.value.mainMenuIndex) {
       triggerFeedback()
       _uiState.update { it.copy(mainMenuIndex = clamped) }
@@ -286,7 +405,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
     val state = _uiState.value
     when (state.currentScreen) {
       PodScreen.MAIN_MENU -> {
-        val next = (state.mainMenuIndex + delta).coerceIn(0, 4)
+        val next = (state.mainMenuIndex + delta).coerceIn(0, 5)
         if (next != state.mainMenuIndex) {
           triggerFeedback()
           _uiState.update { it.copy(mainMenuIndex = next) }
@@ -348,6 +467,12 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
         }
       }
       PodScreen.AR_MEASURE -> {}
+      PodScreen.MAGNET_DETECTOR -> {
+        val nextThreshold = magnetState.value.thresholdUt + delta * 5f
+        magnetManager.setThresholdUt(nextThreshold)
+      }
+      PodScreen.CAR_CARE -> {}
+      PodScreen.SOCIAL_PARTY -> {}
       PodScreen.SETTINGS -> {
         val next = (state.settingsIndex + delta).coerceIn(0, 3)
         if (next != state.settingsIndex) {
@@ -368,6 +493,9 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
             1 -> PodScreen.OUTDOOR_LAB
             2 -> PodScreen.PRODUCTIVITY
             3 -> PodScreen.AR_MEASURE
+            4 -> PodScreen.MAGNET_DETECTOR
+            5 -> PodScreen.CAR_CARE
+            6 -> PodScreen.SOCIAL_PARTY
             else -> PodScreen.SETTINGS
           }
         openScreen(target)
@@ -413,6 +541,18 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
         }
       }
       PodScreen.AR_MEASURE -> {}
+      PodScreen.MAGNET_DETECTOR -> {
+        triggerFeedback()
+        magnetManager.calibrateBaseline()
+      }
+      PodScreen.CAR_CARE -> {}
+      PodScreen.SOCIAL_PARTY -> {
+        when (state.socialParty.activeTab) {
+          SocialPartyTab.DICE -> rollDice()
+          SocialPartyTab.BOTTLE -> spinBottle()
+          SocialPartyTab.BOMB -> {}
+        }
+      }
       PodScreen.SETTINGS -> {
         triggerFeedback()
         cycleSelectedSetting(1)
@@ -438,6 +578,17 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
         setProductivitySubMode(modes[nextIdx])
       }
       PodScreen.AR_MEASURE -> {}
+      PodScreen.MAGNET_DETECTOR -> onWheelStep(-1)
+      PodScreen.CAR_CARE -> {
+        val tabs = CarCareTab.entries
+        val curIdx = tabs.indexOf(state.carCare.activeTab)
+        setCarCareTab(tabs[(curIdx - 1 + tabs.size) % tabs.size])
+      }
+      PodScreen.SOCIAL_PARTY -> {
+        val tabs = SocialPartyTab.entries
+        val curIdx = tabs.indexOf(state.socialParty.activeTab)
+        setSocialTab(tabs[(curIdx - 1 + tabs.size) % tabs.size])
+      }
       PodScreen.SETTINGS -> {
         triggerFeedback()
         cycleSelectedSetting(-1)
@@ -463,6 +614,17 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
         setProductivitySubMode(modes[nextIdx])
       }
       PodScreen.AR_MEASURE -> {}
+      PodScreen.MAGNET_DETECTOR -> onWheelStep(1)
+      PodScreen.CAR_CARE -> {
+        val tabs = CarCareTab.entries
+        val curIdx = tabs.indexOf(state.carCare.activeTab)
+        setCarCareTab(tabs[(curIdx + 1) % tabs.size])
+      }
+      PodScreen.SOCIAL_PARTY -> {
+        val tabs = SocialPartyTab.entries
+        val curIdx = tabs.indexOf(state.socialParty.activeTab)
+        setSocialTab(tabs[(curIdx + 1) % tabs.size])
+      }
       PodScreen.SETTINGS -> {
         triggerFeedback()
         cycleSelectedSetting(1)
@@ -513,6 +675,12 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
         }
       }
       PodScreen.AR_MEASURE -> {}
+      PodScreen.MAGNET_DETECTOR -> {
+        triggerFeedback()
+        magnetManager.calibrateBaseline()
+      }
+      PodScreen.CAR_CARE -> {}
+      PodScreen.SOCIAL_PARTY -> {}
       PodScreen.SETTINGS -> {
         triggerFeedback()
         cycleSelectedSetting(1)
@@ -924,12 +1092,17 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
   }
 
   fun adjustWorkoutField(delta: Int) {
+    adjustSpecificWorkoutField(_uiState.value.workout.editField, delta)
+  }
+
+  fun adjustSpecificWorkoutField(field: WorkoutEditField, delta: Int) {
     val w = _uiState.value.workout
     if (w.phase != WorkoutPhase.IDLE) return
+    triggerFeedback()
     var work = w.workSeconds
     var rest = w.restSeconds
     var rounds = w.totalRounds
-    when (w.editField) {
+    when (field) {
       WorkoutEditField.WORK -> work = (work + delta * 5).coerceIn(10, 300)
       WorkoutEditField.REST -> rest = (rest + delta * 5).coerceIn(5, 180)
       WorkoutEditField.ROUNDS -> rounds = (rounds + delta).coerceIn(1, 30)
@@ -938,10 +1111,12 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
       it.copy(
         workout =
           it.workout.copy(
+            editField = field,
             workSeconds = work,
             restSeconds = rest,
             totalRounds = rounds,
             remainingSeconds = work,
+            currentPlanName = "自定义 ${work}s/${rest}s ${rounds}组",
           )
       )
     }
@@ -1296,6 +1471,277 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
     }
   }
 
+  fun setHomeMotto(motto: String) {
+    triggerFeedback()
+    viewModelScope.launch { prefsRepo.setHomeMotto(motto) }
+  }
+
+  // --- Car Care & Maintenance ---
+
+  fun setCarCareTab(tab: CarCareTab) {
+    if (_uiState.value.carCare.activeTab != tab) {
+      triggerFeedback()
+      _uiState.update { it.copy(carCare = it.carCare.copy(activeTab = tab)) }
+    }
+  }
+
+  fun selectCarVehicle(vehicleId: Long) {
+    if (_uiState.value.carCare.selectedVehicleId != vehicleId) {
+      triggerFeedback()
+      _uiState.update { it.copy(carCare = it.carCare.copy(selectedVehicleId = vehicleId)) }
+    }
+  }
+
+  fun saveCarVehicle(
+    id: Long,
+    name: String,
+    plateNumber: String,
+    modelYear: String,
+    odometerKm: Int,
+    specsNote: String,
+  ) {
+    val cleanName = name.trim()
+    if (cleanName.isEmpty()) return
+    triggerFeedback()
+    val existing = _uiState.value.carCare.vehicles.firstOrNull { it.id == id }
+    val entity =
+      VehicleEntity(
+        id = id,
+        name = cleanName,
+        plateNumber = plateNumber.trim().uppercase(),
+        modelYear = modelYear.trim(),
+        currentOdometerKm = odometerKm.coerceAtLeast(0),
+        specsNote = specsNote.trim(),
+        createdAtMillis = existing?.createdAtMillis ?: System.currentTimeMillis(),
+      )
+    viewModelScope.launch {
+      val savedId = carCareRepo.saveVehicle(entity)
+      _uiState.update { it.copy(carCare = it.carCare.copy(selectedVehicleId = savedId)) }
+    }
+  }
+
+  fun updateCarOdometer(vehicleId: Long, odometerKm: Int) {
+    triggerFeedback()
+    viewModelScope.launch {
+      carCareRepo.updateVehicleOdometer(vehicleId, odometerKm.coerceAtLeast(0))
+    }
+  }
+
+  fun deleteCarVehicle(vehicleId: Long) {
+    triggerFeedback()
+    viewModelScope.launch {
+      carCareRepo.deleteVehicle(vehicleId)
+    }
+  }
+
+  fun saveCarMaintenanceLog(log: CarMaintenanceLogEntity) {
+    if (log.title.isBlank()) return
+    triggerFeedback()
+    viewModelScope.launch {
+      carCareRepo.saveLog(log)
+      val vehicle = _uiState.value.carCare.vehicles.firstOrNull { it.id == log.vehicleId }
+      if (vehicle != null && log.odometerKm > vehicle.currentOdometerKm) {
+        carCareRepo.updateVehicleOdometer(vehicle.id, log.odometerKm)
+      }
+    }
+  }
+
+  fun deleteCarMaintenanceLog(logId: Long) {
+    triggerFeedback()
+    viewModelScope.launch {
+      carCareRepo.deleteLog(logId)
+    }
+  }
+
+  // --- Social Party Mini-Tools ---
+
+  fun setSocialTab(tab: SocialPartyTab) {
+    if (_uiState.value.socialParty.activeTab != tab) {
+      triggerFeedback()
+      _uiState.update { it.copy(socialParty = it.socialParty.copy(activeTab = tab)) }
+    }
+  }
+
+  fun setDiceCount(count: Int) {
+    val clamped = count.coerceIn(1, 2)
+    if (_uiState.value.socialParty.diceCount != clamped) {
+      triggerFeedback()
+      val initial = SocialPartyMath.rollDice(clamped)
+      _uiState.update {
+        it.copy(
+          socialParty =
+            it.socialParty.copy(
+              diceCount = clamped,
+              diceValues = initial,
+              isDiceHidden = false,
+            )
+        )
+      }
+    }
+  }
+
+  fun toggleDiceStealth() {
+    triggerFeedback()
+    _uiState.update { ui ->
+      val nextStealth = !ui.socialParty.diceStealthCovered
+      ui.copy(
+        socialParty =
+          ui.socialParty.copy(
+            diceStealthCovered = nextStealth,
+            isDiceHidden = if (!nextStealth) false else ui.socialParty.isDiceHidden,
+          )
+      )
+    }
+  }
+
+  fun revealDice() {
+    triggerFeedback()
+    _uiState.update {
+      it.copy(socialParty = it.socialParty.copy(isDiceHidden = false))
+    }
+  }
+
+  fun rollDice() {
+    val count = _uiState.value.socialParty.diceCount
+    val covered = _uiState.value.socialParty.diceStealthCovered
+    diceRollJob?.cancel()
+    _uiState.update {
+      it.copy(
+        socialParty =
+          it.socialParty.copy(
+            isRollingDice = true,
+            isDiceHidden = covered,
+          )
+      )
+    }
+    diceRollJob =
+      viewModelScope.launch {
+        val frameCount = 8
+        for (i in 0 until frameCount) {
+          val preview = SocialPartyMath.rollDice(count)
+          _uiState.update {
+            it.copy(socialParty = it.socialParty.copy(diceValues = preview))
+          }
+          if (settings.value.wheelClickSound) {
+            audioEngine.playDiceKnock(pitchShift = 0.85f + (i % 3) * 0.14f)
+          }
+          if (settings.value.hapticsEnabled && i % 2 == 0) {
+            _uiState.update { it.copy(hapticPulseCounter = it.hapticPulseCounter + 1) }
+          }
+          delay(50L + i * 10L)
+        }
+        val finalResult = SocialPartyMath.rollDice(count)
+        if (settings.value.wheelClickSound) {
+          audioEngine.playDiceKnock(pitchShift = 1.15f)
+        }
+        _uiState.update { ui ->
+          val nextHistory = (listOf(finalResult) + ui.socialParty.diceHistory).take(6)
+          ui.copy(
+            hapticPulseCounter =
+              if (settings.value.hapticsEnabled) ui.hapticPulseCounter + 1 else ui.hapticPulseCounter,
+            socialParty =
+              ui.socialParty.copy(
+                diceValues = finalResult,
+                isRollingDice = false,
+                isDiceHidden = covered,
+                diceHistory = nextHistory,
+              ),
+          )
+        }
+      }
+  }
+
+  fun spinBottle() {
+    triggerFeedback()
+    val delta = SocialPartyMath.randomSpinDeltaDegrees()
+    _uiState.update { ui ->
+      ui.copy(
+        socialParty =
+          ui.socialParty.copy(
+            bottleTargetAngle = ui.socialParty.bottleTargetAngle + delta,
+            bottleSpinCount = ui.socialParty.bottleSpinCount + 1,
+          )
+      )
+    }
+  }
+
+  fun resetNumberBomb(maxPreset: Int = _uiState.value.socialParty.bombMaxPreset) {
+    triggerFeedback()
+    val safeMax = maxPreset.coerceIn(20, 999)
+    _uiState.update { ui ->
+      ui.copy(
+        socialParty =
+          ui.socialParty.copy(
+            bombMaxPreset = safeMax,
+            bombSecret = SocialPartyMath.pickBombNumber(1, safeMax),
+            bombMinBound = 1,
+            bombMaxBound = safeMax,
+            bombAttempts = 0,
+            bombHitNumber = null,
+            bombStatusHint = "轮流输入 1 ~ $safeMax 的数字，避开炸弹",
+          )
+      )
+    }
+  }
+
+  fun submitBombGuess(guess: Int) {
+    val s = _uiState.value.socialParty
+    if (s.bombHitNumber != null) return
+    when (
+      val outcome =
+        SocialPartyMath.evaluateNumberBombGuess(
+          guess = guess,
+          secret = s.bombSecret,
+          minBound = s.bombMinBound,
+          maxBound = s.bombMaxBound,
+          currentAttempts = s.bombAttempts,
+        )
+    ) {
+      is BombGuessOutcome.OutOfRange -> {
+        triggerFeedback()
+        _uiState.update {
+          it.copy(
+            socialParty =
+              it.socialParty.copy(
+                bombStatusHint = "请输入 ${outcome.minBound} ~ ${outcome.maxBound} 之间的数字"
+              )
+          )
+        }
+      }
+      is BombGuessOutcome.SafeNarrowed -> {
+        triggerFeedback()
+        _uiState.update {
+          it.copy(
+            socialParty =
+              it.socialParty.copy(
+                bombMinBound = outcome.nextMin,
+                bombMaxBound = outcome.nextMax,
+                bombAttempts = outcome.attempts,
+                bombStatusHint = "安全！范围缩至 ${outcome.nextMin} ~ ${outcome.nextMax}",
+              )
+          )
+        }
+      }
+      is BombGuessOutcome.HitBomb -> {
+        if (settings.value.wheelClickSound) {
+          audioEngine.playBombBoom()
+        }
+        _uiState.update { ui ->
+          ui.copy(
+            hapticPulseCounter =
+              if (settings.value.hapticsEnabled) ui.hapticPulseCounter + 1 else ui.hapticPulseCounter,
+            socialParty =
+              ui.socialParty.copy(
+                bombAttempts = outcome.attempts,
+                bombHitNumber = outcome.bombNumber,
+                bombStatusHint = "BOOM! 第 ${outcome.attempts} 步踩中炸弹 ${outcome.bombNumber}",
+              ),
+          )
+        }
+      }
+    }
+  }
+
   private fun cycleSelectedSetting(dir: Int) {
     when (_uiState.value.settingsIndex) {
       0 -> {
@@ -1317,8 +1763,11 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
     workoutJob?.cancel()
     focusJob?.cancel()
     healthJob?.cancel()
+    magnetFeedbackJob?.cancel()
+    diceRollJob?.cancel()
     outdoorManager.stopLocationUpdates()
     outdoorManager.stopSensors()
+    magnetManager.stopScanning()
     audioEngine.release()
   }
 }
