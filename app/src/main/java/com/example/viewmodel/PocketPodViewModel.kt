@@ -9,6 +9,7 @@ import com.example.audio.PitchDetector
 import com.example.audio.PitchReading
 import com.example.audio.PodAudioEngine
 import com.example.audio.TimerCue
+import com.example.data.LocationWaypointRecord
 import com.example.data.PodPreferencesRepository
 import com.example.data.PodSettingsState
 import com.example.data.WorkoutPlan
@@ -56,6 +57,7 @@ enum class TimeSignature(val label: String, val beats: Int) {
 enum class OutdoorPage(val label: String) {
   TELEMETRY("坐标海拔"),
   COMPASS("指南航点"),
+  WAYPOINTS("位置航点簿"),
   ENVIRONMENT("气压卫星"),
 }
 
@@ -164,6 +166,7 @@ data class PodMainUiState(
   val workout: WorkoutTimerUiState = WorkoutTimerUiState(),
   val focus: FocusTimerUiState = FocusTimerUiState(),
   val health: HealthTimerUiState = HealthTimerUiState(),
+  val locationWaypoints: List<LocationWaypointRecord> = emptyList(),
   val hapticPulseCounter: Long = 0L,
 )
 
@@ -227,6 +230,13 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
       prefsRepo.workoutRecordsFlow.collect { recordsList ->
         _uiState.update { ui ->
           ui.copy(workout = ui.workout.copy(workoutRecords = recordsList))
+        }
+      }
+    }
+    viewModelScope.launch {
+      prefsRepo.locationWaypointsFlow.collect { waypointsList ->
+        _uiState.update { ui ->
+          ui.copy(locationWaypoints = waypointsList)
         }
       }
     }
@@ -701,6 +711,45 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
     if (granted) {
       outdoorManager.startLocationUpdates()
     }
+  }
+
+  fun saveLocationWaypoint(name: String, category: String, note: String) {
+    triggerFeedback()
+    val telemetry = outdoorState.value
+    val lat = telemetry.latitude ?: 0.0
+    val lon = telemetry.longitude ?: 0.0
+    val alt = telemetry.gpsAltitudeMeters ?: telemetry.baroAltitudeMeters ?: 0.0
+    val waypoint = LocationWaypointRecord(
+      name = name.ifBlank { category },
+      category = category,
+      note = note,
+      latitude = lat,
+      longitude = lon,
+      altitude = alt,
+    )
+    viewModelScope.launch {
+      prefsRepo.saveLocationWaypoint(waypoint, _uiState.value.locationWaypoints)
+    }
+  }
+
+  fun deleteLocationWaypoint(waypointId: String) {
+    triggerFeedback()
+    viewModelScope.launch {
+      prefsRepo.deleteLocationWaypoint(waypointId, _uiState.value.locationWaypoints)
+    }
+  }
+
+  fun clearLocationWaypoints() {
+    triggerFeedback()
+    viewModelScope.launch {
+      prefsRepo.clearLocationWaypoints()
+    }
+  }
+
+  fun pinWaypointAsCompassTarget(waypoint: LocationWaypointRecord) {
+    triggerFeedback()
+    outdoorManager.pinWaypoint(waypoint.latitude, waypoint.longitude, waypoint.name)
+    setOutdoorPage(OutdoorPage.COMPASS)
   }
 
   // --- Productivity: Workout Interval, Focus & Health Training ---

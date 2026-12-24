@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -18,23 +21,39 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AddLocationAlt
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.GpsFixed
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.LocationSearching
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.Navigation
+import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Terrain
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.LocationWaypointRecord
 import com.example.sensors.OutdoorTelemetryState
 import com.example.ui.theme.LocalPodPalette
 import com.example.ui.theme.TabularDisplayStyle
@@ -64,10 +84,14 @@ import kotlin.math.sin
 fun OutdoorLabScreen(
   page: OutdoorPage,
   telemetry: OutdoorTelemetryState,
+  waypoints: List<LocationWaypointRecord>,
   onSelectPage: (OutdoorPage) -> Unit,
   onLocationPermissionChanged: (Boolean) -> Unit,
   onToggleWaypoint: () -> Unit,
   onToggleGpsTracking: () -> Unit,
+  onSaveWaypoint: (String, String, String) -> Unit,
+  onDeleteWaypoint: (String) -> Unit,
+  onPinAsTarget: (LocationWaypointRecord) -> Unit,
 ) {
   val palette = LocalPodPalette.current
   val locationLauncher =
@@ -103,7 +127,7 @@ fun OutdoorLabScreen(
         ) {
           Text(
             text = p.label,
-            style = MaterialTheme.typography.titleMedium.copy(fontSize = 12.5.sp),
+            style = MaterialTheme.typography.titleMedium.copy(fontSize = 12.sp),
             color =
               if (selected) {
                 if (palette.isDarkLcd) palette.lcdBackground else palette.lcdSurfaceElevated
@@ -170,17 +194,41 @@ fun OutdoorLabScreen(
       }
     }
 
+    var showAddDialog by remember { mutableStateOf(false) }
+
+    if (showAddDialog) {
+      AddWaypointDialog(
+        telemetry = telemetry,
+        onDismiss = { showAddDialog = false },
+        onConfirm = { name, cat, note ->
+          onSaveWaypoint(name, cat, note)
+          showAddDialog = false
+        },
+      )
+    }
+
     when (page) {
       OutdoorPage.TELEMETRY ->
         TelemetryOverviewPane(
           telemetry = telemetry,
           onToggleGpsTracking = onToggleGpsTracking,
+          onSaveLocationClick = { showAddDialog = true },
           modifier = Modifier.weight(1f).fillMaxWidth(),
         )
       OutdoorPage.COMPASS ->
         CompassWaypointPane(
           telemetry = telemetry,
           onToggleWaypoint = onToggleWaypoint,
+          modifier = Modifier.weight(1f).fillMaxWidth(),
+        )
+      OutdoorPage.WAYPOINTS ->
+        WaypointListPane(
+          telemetry = telemetry,
+          waypoints = waypoints,
+          onSaveWaypoint = onSaveWaypoint,
+          onDeleteWaypoint = onDeleteWaypoint,
+          onPinAsTarget = onPinAsTarget,
+          onOpenAddDialog = { showAddDialog = true },
           modifier = Modifier.weight(1f).fillMaxWidth(),
         )
       OutdoorPage.ENVIRONMENT ->
@@ -193,9 +241,407 @@ fun OutdoorLabScreen(
 }
 
 @Composable
+private fun WaypointListPane(
+  telemetry: OutdoorTelemetryState,
+  waypoints: List<LocationWaypointRecord>,
+  onSaveWaypoint: (String, String, String) -> Unit,
+  onDeleteWaypoint: (String) -> Unit,
+  onPinAsTarget: (LocationWaypointRecord) -> Unit,
+  onOpenAddDialog: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val palette = LocalPodPalette.current
+  val context = androidx.compose.ui.platform.LocalContext.current
+  var selectedCategoryFilter by remember { mutableStateOf("全部") }
+
+  val curLat = telemetry.latitude
+  val curLon = telemetry.longitude
+
+  val filteredAndSortedWaypoints = remember(waypoints, selectedCategoryFilter, curLat, curLon) {
+    val categoryFiltered =
+      if (selectedCategoryFilter == "全部") {
+        waypoints
+      } else {
+        waypoints.filter { it.category.startsWith(selectedCategoryFilter) || it.category == selectedCategoryFilter }
+      }
+
+    if (curLat != null && curLon != null) {
+      categoryFiltered.sortedBy { wp ->
+        computeDistanceMeters(curLat, curLon, wp.latitude, wp.longitude) ?: Float.MAX_VALUE
+      }
+    } else {
+      categoryFiltered.sortedByDescending { it.timestamp }
+    }
+  }
+
+  Column(
+    modifier = modifier.verticalScroll(rememberScrollState()),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    // Header & Quick Add Button Card
+    Surface(
+      color = palette.lcdSurface,
+      shape = RoundedCornerShape(14.dp),
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Column(modifier = Modifier.padding(12.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = palette.accentPrimary, modifier = Modifier.size(20.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+              text = "位置航点笔记",
+              style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
+              color = palette.lcdTextPrimary,
+            )
+          }
+          Box(
+            modifier =
+              Modifier.clip(RoundedCornerShape(8.dp))
+                .background(palette.accentPrimary.copy(alpha = 0.16f))
+                .clickable(onClick = onOpenAddDialog)
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+          ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Icon(Icons.Rounded.AddLocationAlt, contentDescription = null, tint = palette.accentPrimary, modifier = Modifier.size(16.dp))
+              Spacer(modifier = Modifier.width(4.dp))
+              Text(
+                text = "记录当前位置",
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = palette.accentPrimary,
+              )
+            }
+          }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Text(
+          text =
+            if (telemetry.hasLocationFix) {
+              "当前 GPS 坐标: ${formatLat(telemetry.latitude)}, ${formatLon(telemetry.longitude)} (列表已按直线距离由近到远排序)"
+            } else {
+              "实时提取经纬度、海拔与分类，自动按与当前距离由近到远排序。"
+            },
+          style = TabularSmallStyle,
+          color = palette.lcdTextSecondary,
+        )
+      }
+    }
+
+    // Category Filter Row
+    val categoriesWithAll = remember { listOf("全部") + LocationWaypointRecord.CATEGORIES.map { it.split(" ").first() } }
+    LazyRow(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      items(categoriesWithAll) { cat ->
+        val selected = selectedCategoryFilter == cat
+        Box(
+          modifier =
+            Modifier.height(34.dp)
+              .clip(RoundedCornerShape(8.dp))
+              .background(if (selected) palette.accentPrimary.copy(alpha = 0.22f) else palette.lcdSurface)
+              .border(1.dp, if (selected) palette.accentPrimary else palette.lcdDivider, RoundedCornerShape(8.dp))
+              .clickable { selectedCategoryFilter = cat }
+              .padding(horizontal = 10.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = cat,
+            style = TabularSmallStyle.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium),
+            color = if (selected) palette.accentPrimary else palette.lcdTextSecondary,
+          )
+        }
+      }
+    }
+
+    if (filteredAndSortedWaypoints.isEmpty()) {
+      Box(
+        modifier =
+          Modifier.fillMaxWidth()
+            .height(140.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(palette.lcdSurface),
+        contentAlignment = Alignment.Center,
+      ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+          Icon(Icons.Rounded.Place, contentDescription = null, tint = palette.lcdTextSecondary, modifier = Modifier.size(32.dp))
+          Spacer(modifier = Modifier.height(8.dp))
+          Text(
+            text = "尚无已保存的航点",
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = palette.lcdTextPrimary,
+          )
+          Spacer(modifier = Modifier.height(2.dp))
+          Text(
+            text = "点击上方“记录当前位置”即可将钓点、营地、景点打卡保存！",
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.lcdTextSecondary,
+          )
+        }
+      }
+    } else {
+      filteredAndSortedWaypoints.forEach { wp ->
+        val distMeters = computeDistanceMeters(curLat, curLon, wp.latitude, wp.longitude)
+        val distLabel = formatDistance(distMeters)
+
+        Surface(
+          color = palette.lcdSurface,
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(modifier = Modifier.padding(10.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Row(
+                modifier = Modifier.weight(1f, fill = false),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Box(
+                  modifier =
+                    Modifier.clip(RoundedCornerShape(6.dp))
+                      .background(palette.accentSecondary.copy(alpha = 0.18f))
+                      .padding(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                  Text(
+                    text = wp.category,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = palette.accentSecondary,
+                  )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                  text = wp.name,
+                  style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Bold),
+                  color = palette.lcdTextPrimary,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
+
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+              ) {
+                if (distLabel.isNotBlank()) {
+                  Box(
+                    modifier =
+                      Modifier.clip(RoundedCornerShape(6.dp))
+                        .background(palette.accentPositive.copy(alpha = 0.16f))
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                  ) {
+                    Text(
+                      text = distLabel,
+                      style = TabularSmallStyle.copy(fontWeight = FontWeight.Bold, fontSize = 11.5.sp),
+                      color = palette.accentPositive,
+                    )
+                  }
+                }
+                Box(
+                  modifier =
+                    Modifier.size(24.dp)
+                      .clip(RoundedCornerShape(12.dp))
+                      .clickable { onDeleteWaypoint(wp.id) },
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Icon(Icons.Rounded.Delete, contentDescription = "删除位置", tint = palette.accentDanger, modifier = Modifier.size(16.dp))
+                }
+              }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Text(
+              text = "📍 ${wp.formattedCoords()} · 海拔 ${wp.formattedAlt()}",
+              style = TabularSmallStyle,
+              color = palette.accentPrimary,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+
+            if (wp.note.isNotBlank()) {
+              Spacer(modifier = Modifier.height(3.dp))
+              Text(
+                text = "备注: ${wp.note}",
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                color = palette.lcdTextPrimary,
+              )
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = wp.formattedDate(),
+                style = TabularSmallStyle,
+                color = palette.lcdTextSecondary,
+              )
+              Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                // Open in External Map App Chooser (高德/百度/腾讯/谷歌地图)
+                Row(
+                  modifier =
+                    Modifier.clip(RoundedCornerShape(6.dp))
+                      .background(palette.accentSecondary.copy(alpha = 0.16f))
+                      .clickable { openInExternalMap(context, wp.latitude, wp.longitude, wp.name) }
+                      .padding(horizontal = 8.dp, vertical = 3.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  Icon(Icons.Rounded.Map, contentDescription = null, tint = palette.accentSecondary, modifier = Modifier.size(13.dp))
+                  Spacer(modifier = Modifier.width(3.dp))
+                  Text(
+                    text = "地图导航",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = palette.accentSecondary,
+                  )
+                }
+
+                // Pin as built-in compass navigation target
+                Row(
+                  modifier =
+                    Modifier.clip(RoundedCornerShape(6.dp))
+                      .background(palette.accentPrimary.copy(alpha = 0.12f))
+                      .clickable { onPinAsTarget(wp) }
+                      .padding(horizontal = 8.dp, vertical = 3.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  Icon(Icons.Rounded.Navigation, contentDescription = null, tint = palette.accentPrimary, modifier = Modifier.size(13.dp))
+                  Spacer(modifier = Modifier.width(3.dp))
+                  Text(
+                    text = "罗盘目标",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = palette.accentPrimary,
+                  )
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+private fun computeDistanceMeters(curLat: Double?, curLon: Double?, wpLat: Double, wpLon: Double): Float? {
+  if (curLat == null || curLon == null) return null
+  val results = FloatArray(1)
+  android.location.Location.distanceBetween(curLat, curLon, wpLat, wpLon, results)
+  return results[0]
+}
+
+private fun formatDistance(meters: Float?): String {
+  if (meters == null) return ""
+  return if (meters >= 1000f) {
+    String.format(Locale.US, "距当前 %.1f km", meters / 1000f)
+  } else {
+    String.format(Locale.US, "距当前 %.0f m", meters)
+  }
+}
+
+private fun openInExternalMap(context: Context, lat: Double, lon: Double, label: String) {
+  val geoUri = Uri.parse("geo:$lat,$lon?q=$lat,$lon($label)")
+  val mapIntent = Intent(Intent.ACTION_VIEW, geoUri)
+  val chooserIntent = Intent.createChooser(mapIntent, "选择地图导航到: $label")
+  runCatching {
+    context.startActivity(chooserIntent)
+  }.onFailure {
+    val webUri = Uri.parse("https://maps.google.com/maps?q=$lat,$lon")
+    val webIntent = Intent(Intent.ACTION_VIEW, webUri)
+    runCatching { context.startActivity(webIntent) }
+  }
+}
+
+@Composable
+private fun AddWaypointDialog(
+  telemetry: OutdoorTelemetryState,
+  onDismiss: () -> Unit,
+  onConfirm: (String, String, String) -> Unit,
+) {
+  var nameText by remember { mutableStateOf("") }
+  var selectedCategory by remember { mutableStateOf(LocationWaypointRecord.CATEGORIES.first()) }
+  var noteText by remember { mutableStateOf("") }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text("记录当前位置航点", style = MaterialTheme.typography.titleMedium) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+          text =
+            if (telemetry.hasLocationFix) {
+              "📍 捕获经纬度: ${formatLat(telemetry.latitude)}, ${formatLon(telemetry.longitude)}"
+            } else {
+              "⚠️ GPS 待机中，将记录初始坐标"
+            },
+          style = TabularSmallStyle,
+        )
+
+        OutlinedTextField(
+          value = nameText,
+          onValueChange = { nameText = it },
+          label = { Text("地点名称 (如: 钓点 / 营地 / 停车场)") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth(),
+        )
+
+        Text("选择分类标签：", style = MaterialTheme.typography.labelSmall)
+
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          items(LocationWaypointRecord.CATEGORIES) { cat ->
+            val isSelected = selectedCategory == cat
+            Box(
+              modifier =
+                Modifier.clip(RoundedCornerShape(8.dp))
+                  .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
+                  .clickable { selectedCategory = cat }
+                  .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+              Text(
+                text = cat,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+        }
+
+        OutlinedTextField(
+          value = noteText,
+          onValueChange = { noteText = it },
+          label = { Text("用途/备注 (可选)") },
+          modifier = Modifier.fillMaxWidth(),
+        )
+      }
+    },
+    confirmButton = {
+      TextButton(onClick = { onConfirm(nameText, selectedCategory, noteText) }) {
+        Text("保存航点")
+      }
+    },
+    dismissButton = {
+      TextButton(onClick = onDismiss) {
+        Text("取消")
+      }
+    },
+  )
+}
+
+@Composable
 private fun TelemetryOverviewPane(
   telemetry: OutdoorTelemetryState,
   onToggleGpsTracking: () -> Unit,
+  onSaveLocationClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val palette = LocalPodPalette.current
@@ -276,6 +722,26 @@ private fun TelemetryOverviewPane(
             )
           }
         }
+      }
+    }
+
+    if (telemetry.hasLocationFix) {
+      Button(
+        onClick = onSaveLocationClick,
+        colors =
+          ButtonDefaults.buttonColors(
+            containerColor = palette.accentPrimary,
+            contentColor = if (palette.isDarkLcd) palette.lcdBackground else palette.lcdSurfaceElevated,
+          ),
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("outdoor_save_location_button"),
+      ) {
+        Icon(Icons.Rounded.AddLocationAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+          text = "保存当前位置笔记 (打卡航点)",
+          style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.5.sp),
+        )
       }
     }
 
@@ -470,21 +936,21 @@ private fun CompassWaypointPane(
             val dist = telemetry.distanceToWaypointMeters ?: 0f
             Text(
               text =
-                if (dist >= 1000f) String.format(Locale.US, "距营地 %.2f km", dist / 1000f)
-                else String.format(Locale.US, "距营地 %.0f m", dist),
+                if (dist >= 1000f) String.format(Locale.US, "距目标(%.1skm): %s", dist / 1000f, wp.name)
+                else String.format(Locale.US, "距目标(%.0fm): %s", dist, wp.name),
               style = TabularSmallStyle.copy(fontWeight = FontWeight.SemiBold),
               color = palette.accentSecondary,
             )
             telemetry.bearingToWaypointDegrees?.let { b ->
               Text(
-                text = "返航方位 ${b.toInt()}° ${cardinalDirection(b)}",
+                text = "目标方位 ${b.toInt()}° ${cardinalDirection(b)}",
                 style = MaterialTheme.typography.labelSmall,
                 color = palette.lcdTextSecondary,
               )
             }
           } else {
             Text(
-              text = "可标记当前位置为返航营地",
+              text = "可在位置航点簿选定目标，或直接标记",
               style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
               color = palette.lcdTextSecondary,
             )

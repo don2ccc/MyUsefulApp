@@ -18,12 +18,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -64,7 +63,6 @@ import com.example.ui.theme.ShellFinish
 import com.example.ui.theme.TabularSmallStyle
 import com.example.viewmodel.PodMainUiState
 import com.example.viewmodel.PodScreen
-import com.example.viewmodel.WorkoutPhase
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -101,13 +99,13 @@ fun LcdBezelContainer(
           Brush.verticalGradient(listOf(palette.bezelOuter, palette.bezelInner))
         )
         .border(1.dp, palette.shellHighlight.copy(alpha = 0.25f), RoundedCornerShape(22.dp))
-        .padding(8.dp)
+        .padding(6.dp)
   ) {
     // Inner Backlit LCD Surface
     Column(
       modifier =
         Modifier.fillMaxSize()
-          .clip(RoundedCornerShape(15.dp))
+          .clip(RoundedCornerShape(16.dp))
           .background(palette.lcdBackground)
           .drawBehind {
             // Subtle LCD glass diagonal reflection sheen
@@ -124,26 +122,27 @@ fun LcdBezelContainer(
         modifier =
           Modifier.fillMaxWidth()
             .background(palette.lcdSurface)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         if (showBackButton) {
           IconButton(
             onClick = onBackClick,
-            modifier = Modifier.testTag("lcd_back_button"),
+            modifier = Modifier.size(28.dp).testTag("lcd_back_button"),
           ) {
             Icon(
               imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-              contentDescription = "返回菜单",
+              contentDescription = "返回主菜单",
               tint = palette.accentPrimary,
               modifier = Modifier.size(18.dp),
             )
           }
+          Spacer(modifier = Modifier.width(4.dp))
         } else {
           Box(
             modifier =
               Modifier.padding(start = 4.dp, end = 8.dp)
-                .size(7.dp)
+                .size(8.dp)
                 .clip(CircleShape)
                 .background(palette.accentPrimary)
           )
@@ -151,7 +150,7 @@ fun LcdBezelContainer(
 
         Text(
           text = screenTitle,
-          style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
+          style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
           color = palette.lcdTextPrimary,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
@@ -216,20 +215,12 @@ private fun StatusPill(text: String, color: Color) {
     Text(
       text = text,
       fontFamily = JetBrainsMonoFamily,
-      fontSize = 9.sp,
+      fontSize = 9.5.sp,
       fontWeight = FontWeight.SemiBold,
       color = color,
     )
   }
 }
-
-private data class MainMenuEntry(
-  val title: String,
-  val subtitle: String,
-  val code: String,
-  val icon: ImageVector,
-  val target: PodScreen,
-)
 
 @Composable
 fun PodMainMenuScreen(
@@ -240,202 +231,178 @@ fun PodMainMenuScreen(
   onOpenScreen: (PodScreen) -> Unit,
 ) {
   val palette = LocalPodPalette.current
-  val entries = remember {
-    listOf(
-      MainMenuEntry("音乐助手", "吉他 / 尤克里里调音与节拍器", "01 · MUSIC", Icons.Rounded.MusicNote, PodScreen.MUSIC_STUDIO),
-      MainMenuEntry("户外助手", "经纬度 · 海拔气压 · 指南针", "02 · FIELD", Icons.Rounded.Explore, PodScreen.OUTDOOR_LAB),
-      MainMenuEntry("锻炼助手", "间歇倒计时 · 健康律动 · 专注倒计时", "03 · WORKOUT", Icons.Rounded.FitnessCenter, PodScreen.PRODUCTIVITY),
-      MainMenuEntry("机身设置", "外观材质 · 滚轮音效 · 基准音", "04 · SETUP", Icons.Rounded.Settings, PodScreen.SETTINGS),
-    )
-  }
-  val highlighted = entries.getOrElse(uiState.mainMenuIndex) { entries.first() }
 
-  // Classic iPod Classic Split-View Menu!
-  Row(modifier = Modifier.fillMaxSize()) {
-    // Left Column: Scrollable Menu List
-    Column(
-      modifier =
-        Modifier.weight(0.54f)
-          .fillMaxHeight()
-          .padding(vertical = 8.dp, horizontal = 8.dp),
-      verticalArrangement = Arrangement.spacedBy(4.dp),
+  Column(
+    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp),
+    verticalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    // Welcome Banner Card
+    Surface(
+      color = palette.lcdSurface,
+      shape = RoundedCornerShape(16.dp),
+      modifier = Modifier.fillMaxWidth(),
     ) {
-      entries.forEachIndexed { idx, entry ->
-        val isSelected = idx == uiState.mainMenuIndex
-        val bgColor by
-          animateColorAsState(
-            targetValue = if (isSelected) palette.accentPrimary else Color.Transparent,
-            animationSpec = tween(160),
-            label = "menuBg",
-          )
-        val fgColor =
-          if (isSelected) {
-            if (palette.isDarkLcd) palette.lcdBackground else palette.lcdSurfaceElevated
-          } else {
-            palette.lcdTextPrimary
-          }
-
-        Row(
-          modifier =
-            Modifier.fillMaxWidth()
-              .weight(1f)
-              .clip(RoundedCornerShape(10.dp))
-              .background(bgColor)
-              .clickable {
-                if (isSelected) onOpenScreen(entry.target) else {
-                  onSelectIndex(idx)
-                  onOpenScreen(entry.target)
-                }
-              }
-              .padding(horizontal = 10.dp)
-              .testTag("main_menu_item_$idx"),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Icon(
-            imageVector = entry.icon,
-            contentDescription = null,
-            tint = if (isSelected) fgColor else palette.accentPrimary,
-            modifier = Modifier.size(18.dp),
-          )
-          Spacer(modifier = Modifier.width(8.dp))
+      Row(
+        modifier = Modifier.padding(14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Column {
           Text(
-            text = entry.title,
-            style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
-            color = fgColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
+            text = "POCKETPOD · 智能实用工具",
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.accentPrimary,
           )
-          if (isSelected) {
-            Icon(
-              imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-              contentDescription = null,
-              tint = fgColor,
-              modifier = Modifier.size(16.dp),
-            )
-          }
+          Spacer(modifier = Modifier.height(2.dp))
+          Text(
+            text = "欢迎使用 PocketPod",
+            style = MaterialTheme.typography.headlineMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
+            color = palette.lcdTextPrimary,
+          )
+        }
+        Box(
+          modifier =
+            Modifier.clip(RoundedCornerShape(8.dp))
+              .background(palette.accentPrimary.copy(alpha = 0.16f))
+              .padding(horizontal = 8.dp, vertical = 4.dp)
+        ) {
+          Text(
+            text = "v2.6 PRO",
+            style = TabularSmallStyle.copy(fontWeight = FontWeight.Bold),
+            color = palette.accentPrimary,
+          )
         }
       }
     }
 
-    // Vertical subtle divider
-    Box(
-      modifier =
-        Modifier.width(1.dp)
-          .fillMaxHeight()
-          .padding(vertical = 10.dp)
-          .background(palette.lcdDivider)
-    )
+    // 2x2 Bento Cards Grid
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      // 01: Music
+      BentoMenuCard(
+        title = "音乐助手",
+        subtitle = "调音器 & 节拍器",
+        code = "01 · MUSIC",
+        icon = Icons.Rounded.MusicNote,
+        accentColor = palette.accentPrimary,
+        badgeText = if (uiState.metronome.isPlaying) "BPM ${uiState.metronome.bpm} ▶" else "A4=${settings.a4ReferenceHz}Hz",
+        onClick = { onOpenScreen(PodScreen.MUSIC_STUDIO) },
+        modifier = Modifier.weight(1f),
+      )
 
-    // Right Column: Live Editorial Preview Pane
+      // 02: Outdoor
+      BentoMenuCard(
+        title = "户外助手",
+        subtitle = "GNSS · 海拔 · 航点",
+        code = "02 · FIELD",
+        icon = Icons.Rounded.Explore,
+        accentColor = palette.accentPositive,
+        badgeText = if (outdoorState.hasLocationFix) "定位已锁定" else "GNSS 待机",
+        onClick = { onOpenScreen(PodScreen.OUTDOOR_LAB) },
+        modifier = Modifier.weight(1f),
+      )
+    }
+
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      // 03: Workout
+      BentoMenuCard(
+        title = "锻炼助手",
+        subtitle = "间歇 · 律动 · 专注",
+        code = "03 · WORKOUT",
+        icon = Icons.Rounded.FitnessCenter,
+        accentColor = palette.accentSecondary,
+        badgeText = if (uiState.workout.isRunning || uiState.health.isRunning) "训练进行中 ▶" else "2分钟律动",
+        onClick = { onOpenScreen(PodScreen.PRODUCTIVITY) },
+        modifier = Modifier.weight(1f),
+      )
+
+      // 04: Settings
+      BentoMenuCard(
+        title = "机身设置",
+        subtitle = "材质 · 音效 · 属性",
+        code = "04 · SETUP",
+        icon = Icons.Rounded.Settings,
+        accentColor = palette.lcdTextPrimary,
+        badgeText = settings.shellFinish.label,
+        onClick = { onOpenScreen(PodScreen.SETTINGS) },
+        modifier = Modifier.weight(1f),
+      )
+    }
+  }
+}
+
+@Composable
+private fun BentoMenuCard(
+  title: String,
+  subtitle: String,
+  code: String,
+  icon: ImageVector,
+  accentColor: Color,
+  badgeText: String,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val palette = LocalPodPalette.current
+  Surface(
+    color = palette.lcdSurface,
+    shape = RoundedCornerShape(16.dp),
+    modifier = modifier.height(130.dp).clickable(onClick = onClick),
+  ) {
     Column(
-      modifier =
-        Modifier.weight(0.46f)
-          .fillMaxHeight()
-          .background(palette.lcdSurface.copy(alpha = 0.45f))
-          .padding(12.dp),
+      modifier = Modifier.padding(12.dp),
       verticalArrangement = Arrangement.SpaceBetween,
     ) {
-      Column {
-        Text(
-          text = highlighted.code,
-          style = MaterialTheme.typography.labelSmall,
-          color = palette.accentPrimary,
-        )
-        Spacer(modifier = Modifier.height(6.dp))
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
         Box(
           modifier =
-            Modifier.size(40.dp)
-              .clip(RoundedCornerShape(12.dp))
-              .background(palette.accentPrimary.copy(alpha = 0.14f)),
+            Modifier.size(34.dp)
+              .clip(RoundedCornerShape(10.dp))
+              .background(accentColor.copy(alpha = 0.16f)),
           contentAlignment = Alignment.Center,
         ) {
           Icon(
-            imageVector = highlighted.icon,
+            imageVector = icon,
             contentDescription = null,
-            tint = palette.accentPrimary,
-            modifier = Modifier.size(22.dp),
+            tint = accentColor,
+            modifier = Modifier.size(18.dp),
           )
         }
-        Spacer(modifier = Modifier.height(10.dp))
         Text(
-          text = highlighted.title,
-          style = MaterialTheme.typography.headlineMedium.copy(fontSize = 19.sp),
-          color = palette.lcdTextPrimary,
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-          text = highlighted.subtitle,
-          style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.5.sp, lineHeight = 16.sp),
+          text = code,
+          style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
           color = palette.lcdTextSecondary,
         )
       }
 
-      // Live summary snippet for the selected tool
-      Surface(
-        color = palette.lcdSurfaceElevated.copy(alpha = 0.85f),
-        shape = RoundedCornerShape(10.dp),
-        modifier = Modifier.fillMaxWidth().clickable { onOpenScreen(highlighted.target) },
+      Column {
+        Text(
+          text = title,
+          style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
+          color = palette.lcdTextPrimary,
+        )
+        Text(
+          text = subtitle,
+          style = MaterialTheme.typography.labelSmall,
+          color = palette.lcdTextSecondary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+
+      Box(
+        modifier =
+          Modifier.clip(RoundedCornerShape(6.dp))
+            .background(accentColor.copy(alpha = 0.12f))
+            .padding(horizontal = 6.dp, vertical = 2.dp)
       ) {
-        Column(modifier = Modifier.padding(9.dp)) {
-          when (highlighted.target) {
-            PodScreen.MUSIC_STUDIO -> {
-              Text(
-                text = "A4=${settings.a4ReferenceHz}Hz · ${uiState.metronome.bpm} BPM",
-                style = TabularSmallStyle,
-                color = palette.lcdTextPrimary,
-              )
-              Text(
-                text = if (uiState.metronome.isPlaying) "节拍器运行中" else "点击或按中键进入",
-                style = MaterialTheme.typography.labelSmall,
-                color = palette.accentSecondary,
-              )
-            }
-            PodScreen.OUTDOOR_LAB -> {
-              val altText =
-                outdoorState.gpsAltitudeMeters?.let { String.format(Locale.US, "%.0fm", it) }
-                  ?: outdoorState.baroAltitudeMeters?.let { String.format(Locale.US, "%.0fm", it) }
-                  ?: "-- m"
-              Text(
-                text = "ALT $altText · SAT ${outdoorState.satellitesUsed}",
-                style = TabularSmallStyle,
-                color = palette.lcdTextPrimary,
-              )
-              Text(
-                text = if (outdoorState.hasLocationFix) "已锁定坐标" else "待获取 GNSS 定位",
-                style = MaterialTheme.typography.labelSmall,
-                color = palette.accentPositive,
-              )
-            }
-            PodScreen.PRODUCTIVITY -> {
-              val w = uiState.workout
-              Text(
-                text = "${w.workSeconds}s / ${w.restSeconds}s × ${w.totalRounds}组",
-                style = TabularSmallStyle,
-                color = palette.lcdTextPrimary,
-              )
-              Text(
-                text =
-                  if (w.phase != WorkoutPhase.IDLE) w.phase.label
-                  else "专注 ${uiState.focus.durationMinutes} 分钟",
-                style = MaterialTheme.typography.labelSmall,
-                color = palette.accentPrimary,
-              )
-            }
-            PodScreen.SETTINGS, PodScreen.MAIN_MENU -> {
-              Text(
-                text = settings.shellFinish.label.uppercase(),
-                style = TabularSmallStyle,
-                color = palette.lcdTextPrimary,
-              )
-              Text(
-                text = if (settings.wheelClickSound) "机械拨盘音已开启" else "静音拨盘",
-                style = MaterialTheme.typography.labelSmall,
-                color = palette.lcdTextSecondary,
-              )
-            }
-          }
-        }
+        Text(
+          text = badgeText,
+          style = TabularSmallStyle.copy(fontSize = 10.5.sp, fontWeight = FontWeight.Bold),
+          color = accentColor,
+        )
       }
     }
   }
@@ -457,7 +424,7 @@ fun PodSettingsScreen(
     verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     Text(
-      text = "DEVICE CONFIGURATION · 滚轮或点击切换",
+      text = "DEVICE CONFIGURATION · 点击或长按切换",
       style = MaterialTheme.typography.labelSmall,
       color = palette.lcdTextSecondary,
     )
@@ -479,7 +446,7 @@ fun PodSettingsScreen(
     // 1: Wheel Click Audio
     SettingRowCard(
       selected = selectedIndex == 1,
-      title = "Click Wheel 机械音",
+      title = "提示与按键音效",
       value = if (settings.wheelClickSound) "已开启" else "已静音",
       icon = Icons.Rounded.GraphicEq,
       onClick = {
@@ -491,7 +458,7 @@ fun PodSettingsScreen(
     // 2: Haptics
     SettingRowCard(
       selected = selectedIndex == 2,
-      title = "触觉刻度震动",
+      title = "触觉震动反馈",
       value = if (settings.hapticsEnabled) "已开启" else "已关闭",
       icon = Icons.Rounded.Timer,
       onClick = {

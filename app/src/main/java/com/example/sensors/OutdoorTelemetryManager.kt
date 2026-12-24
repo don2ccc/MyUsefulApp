@@ -245,12 +245,27 @@ class OutdoorTelemetryManager(private val context: Context) {
     val lat = st.latitude ?: return
     val lon = st.longitude ?: return
     val alt = st.gpsAltitudeMeters ?: st.baroAltitudeMeters
-    val pin = WaypointPin("BASECAMP", lat, lon, alt)
+    pinWaypoint(lat, lon, "BASECAMP")
+  }
+
+  fun pinWaypoint(lat: Double, lon: Double, name: String) {
+    val alt = _state.value.gpsAltitudeMeters ?: _state.value.baroAltitudeMeters
+    val pin = WaypointPin(name, lat, lon, alt)
+    val curLat = _state.value.latitude
+    val curLon = _state.value.longitude
+    var dist: Float? = null
+    var bearing: Float? = null
+    if (curLat != null && curLon != null) {
+      val results = FloatArray(2)
+      Location.distanceBetween(curLat, curLon, lat, lon, results)
+      dist = results[0]
+      bearing = ((results[1] + 360f) % 360f)
+    }
     _state.update {
       it.copy(
         pinnedWaypoint = pin,
-        distanceToWaypointMeters = 0f,
-        bearingToWaypointDegrees = 0f,
+        distanceToWaypointMeters = dist ?: 0f,
+        bearingToWaypointDegrees = bearing ?: 0f,
       )
     }
   }

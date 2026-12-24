@@ -37,6 +37,7 @@ class PodPreferencesRepository(private val context: Context) {
     val FOCUS_MINUTES = intPreferencesKey("focus_minutes")
     val SAVED_PLANS_JSON = stringPreferencesKey("saved_plans_json")
     val WORKOUT_RECORDS_JSON = stringPreferencesKey("workout_records_json")
+    val LOCATION_WAYPOINTS_JSON = stringPreferencesKey("location_waypoints_json")
   }
 
   val settingsFlow: Flow<PodSettingsState> =
@@ -88,6 +89,21 @@ class PodPreferencesRepository(private val context: Context) {
       }
     }
 
+  val locationWaypointsFlow: Flow<List<LocationWaypointRecord>> =
+    context.podDataStore.data.map { prefs ->
+      val jsonStr = prefs[Keys.LOCATION_WAYPOINTS_JSON]
+      if (jsonStr.isNullOrBlank()) {
+        emptyList()
+      } else {
+        runCatching {
+          val array = JSONArray(jsonStr)
+          (0 until array.length()).map { i ->
+            LocationWaypointRecord.fromJsonObject(array.getJSONObject(i))
+          }
+        }.getOrDefault(emptyList())
+      }
+    }
+
   suspend fun setShellFinish(finish: ShellFinish) {
     context.podDataStore.edit { it[Keys.SHELL_FINISH] = finish.name }
   }
@@ -127,7 +143,6 @@ class PodPreferencesRepository(private val context: Context) {
   }
 
   suspend fun addWorkoutRecord(record: WorkoutRecord, existingList: List<WorkoutRecord>) {
-    // Keep newest first, limit to 50 max records
     val newList = (listOf(record) + existingList).take(50)
     val array = JSONArray()
     newList.forEach { array.put(it.toJsonObject()) }
@@ -136,6 +151,24 @@ class PodPreferencesRepository(private val context: Context) {
 
   suspend fun clearWorkoutRecords() {
     context.podDataStore.edit { it.remove(Keys.WORKOUT_RECORDS_JSON) }
+  }
+
+  suspend fun saveLocationWaypoint(waypoint: LocationWaypointRecord, existingList: List<LocationWaypointRecord>) {
+    val newList = listOf(waypoint) + existingList.filterNot { it.id == waypoint.id }
+    val array = JSONArray()
+    newList.forEach { array.put(it.toJsonObject()) }
+    context.podDataStore.edit { it[Keys.LOCATION_WAYPOINTS_JSON] = array.toString() }
+  }
+
+  suspend fun deleteLocationWaypoint(waypointId: String, existingList: List<LocationWaypointRecord>) {
+    val newList = existingList.filterNot { it.id == waypointId }
+    val array = JSONArray()
+    newList.forEach { array.put(it.toJsonObject()) }
+    context.podDataStore.edit { it[Keys.LOCATION_WAYPOINTS_JSON] = array.toString() }
+  }
+
+  suspend fun clearLocationWaypoints() {
+    context.podDataStore.edit { it.remove(Keys.LOCATION_WAYPOINTS_JSON) }
   }
 
   suspend fun setFocusMinutes(minutes: Int) {
