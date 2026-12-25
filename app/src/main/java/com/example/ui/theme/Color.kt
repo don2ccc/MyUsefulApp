@@ -4,10 +4,10 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
 enum class ShellFinish(val label: String, val subtitle: String) {
-  WHITE("White", "经典纯白机身"),
-  SILVER("Silver", "经典阳极银机身"),
-  SAND("Titanium", "暖沙钛金机身"),
-  GRAPHITE("Graphite", "深空黑铝制机身"),
+  WHITE("Metallic", "冷调金属灰（默认）"),
+  SILVER("Silver", "阳极银雾面"),
+  SAND("Titanium", "冷钛灰"),
+  GRAPHITE("Graphite", "深空石墨夜色"),
 }
 
 @Immutable
@@ -30,6 +30,24 @@ data class PodPalette(
   val accentPositive: Color,
   val accentWarning: Color,
   val accentDanger: Color,
+  // Stitch Tactile Hardware Tokens
+  val primaryContainer: Color,
+  val primaryLip: Color,
+  val secondaryContainer: Color,
+  val secondaryLip: Color,
+  val tertiaryContainer: Color,
+  val tertiaryLip: Color,
+  val limeAccent: Color,
+  val limeLip: Color,
+  val limeOnColor: Color,
+  val surfaceRecessed: Color,
+  val surfaceBright: Color,
+  val outlineStrong: Color,
+  val lipNeutral: Color,
+  val inverseSurface: Color,
+  val inverseLip: Color,
+  val onInverseSurface: Color,
+  // Legacy ClickWheel tokens (kept for Settings/Wheel compatibility)
   val wheelOuter: Color,
   val wheelInnerRing: Color,
   val wheelCenter: Color,
@@ -38,116 +56,117 @@ data class PodPalette(
   val wheelCenterGlyph: Color,
 )
 
-val GraphitePodPalette =
-  PodPalette(
-    isDarkLcd = true,
-    shellTop = Color(0xFF23262D),
-    shellBottom = Color(0xFF121418),
-    shellBorder = Color(0xFF343842),
-    shellHighlight = Color(0xFF3E434E),
-    bezelOuter = Color(0xFF0B0C0E),
-    bezelInner = Color(0xFF17191E),
-    lcdBackground = Color(0xFF0E1116),
-    lcdSurface = Color(0xFF161A22),
-    lcdSurfaceElevated = Color(0xFF1E242E),
-    lcdTextPrimary = Color(0xFFF1F3F5),
-    lcdTextSecondary = Color(0xFF8E97A4),
-    lcdDivider = Color(0xFF272D38),
-    accentPrimary = Color(0xFFE09F5A),   // Warm Amber
-    accentSecondary = Color(0xFF72B5A4), // Muted Sage Teal
-    accentPositive = Color(0xFF6BBF8A),  // Soft Emerald
-    accentWarning = Color(0xFFD9A05B),
-    accentDanger = Color(0xFFD4726A),    // Muted Terracotta
-    wheelOuter = Color(0xFF282B33),
-    wheelInnerRing = Color(0xFF1A1C21),
-    wheelCenter = Color(0xFF1C1F25),
-    wheelCenterPressed = Color(0xFF14161B),
-    wheelGlyph = Color(0xFFB5BCC7),
-    wheelCenterGlyph = Color(0xFFE09F5A),
-  )
-
-val SilverPodPalette =
-  PodPalette(
-    isDarkLcd = false,
-    shellTop = Color(0xFFE3E6EB),
-    shellBottom = Color(0xFFC5CAD3),
-    shellBorder = Color(0xFFF3F5F8),
-    shellHighlight = Color(0xFFFFFFFF),
-    bezelOuter = Color(0xFF22262C),
-    bezelInner = Color(0xFF121519),
-    lcdBackground = Color(0xFFEEF2F6),
-    lcdSurface = Color(0xFFE2E8EF),
-    lcdSurfaceElevated = Color(0xFFFFFFFF),
-    lcdTextPrimary = Color(0xFF1B222C),
-    lcdTextSecondary = Color(0xFF5D6878),
-    lcdDivider = Color(0xFFCDD5DF),
-    accentPrimary = Color(0xFF3E6385),   // Classic Slate Blue
-    accentSecondary = Color(0xFF4D8A78), // Calm Sage
-    accentPositive = Color(0xFF3E8E63),
-    accentWarning = Color(0xFFC47F3B),
-    accentDanger = Color(0xFFB8544D),
-    wheelOuter = Color(0xFFF5F7FA),
-    wheelInnerRing = Color(0xFFD0D5DD),
-    wheelCenter = Color(0xFFD9DDE4),
-    wheelCenterPressed = Color(0xFFC2C8D1),
-    wheelGlyph = Color(0xFF555E6B),
-    wheelCenterGlyph = Color(0xFF3E6385),
-  )
-
-val SandPodPalette =
-  PodPalette(
-    isDarkLcd = false,
-    shellTop = Color(0xFFD5CCC0),
-    shellBottom = Color(0xFFB5AA9B),
-    shellBorder = Color(0xFFE6DFD5),
-    shellHighlight = Color(0xFFF0EBE3),
-    bezelOuter = Color(0xFF29241F),
-    bezelInner = Color(0xFF181512),
-    lcdBackground = Color(0xFFF5F0E7),
-    lcdSurface = Color(0xFFE9E2D5),
-    lcdSurfaceElevated = Color(0xFFFAF7F2),
-    lcdTextPrimary = Color(0xFF2A251F),
-    lcdTextSecondary = Color(0xFF756B5E),
-    lcdDivider = Color(0xFFD8CFC0),
-    accentPrimary = Color(0xFFC26D47),   // Warm Terracotta
-    accentSecondary = Color(0xFF608568), // Olive Sage
-    accentPositive = Color(0xFF548A5E),
-    accentWarning = Color(0xFFC4863D),
-    accentDanger = Color(0xFFB55449),
-    wheelOuter = Color(0xFFEDE7DC),
-    wheelInnerRing = Color(0xFFC7BEB0),
-    wheelCenter = Color(0xFFD0C7B9),
-    wheelCenterPressed = Color(0xFFB8AEA0),
-    wheelGlyph = Color(0xFF5C5347),
-    wheelCenterGlyph = Color(0xFFC26D47),
-  )
-
+// Default Stitch Theme: Cool Metallic Gray + Electric Cobalt / Acid Mint / Lime / Signal Amber
 val WhitePodPalette =
   PodPalette(
     isDarkLcd = false,
-    shellTop = Color(0xFFFFFFFF),
-    shellBottom = Color(0xFFF2F4F8),
-    shellBorder = Color(0xFFE1E5EC),
+    shellTop = Color(0xFFF4F6F9),
+    shellBottom = Color(0xFFEBEFF5),
+    shellBorder = Color(0xFFD5DCE6),
     shellHighlight = Color(0xFFFFFFFF),
-    bezelOuter = Color(0xFFE4E8EF),
-    bezelInner = Color(0xFFD5DBE4),
-    lcdBackground = Color(0xFFFFFFFF),
-    lcdSurface = Color(0xFFF4F6FA),
-    lcdSurfaceElevated = Color(0xFFFFFFFF),
-    lcdTextPrimary = Color(0xFF181D24),
-    lcdTextSecondary = Color(0xFF667080),
-    lcdDivider = Color(0xFFE3E8F0),
-    accentPrimary = Color(0xFF2E5C8A),   // Classic iPod Slate-Cobalt
-    accentSecondary = Color(0xFF3E8473), // Muted Sage Teal
-    accentPositive = Color(0xFF35875E),
-    accentWarning = Color(0xFFC47E35),
-    accentDanger = Color(0xFFBA524B),
-    wheelOuter = Color(0xFFECEFF4),
-    wheelInnerRing = Color(0xFFD4DAE3),
+    bezelOuter = Color(0xFFDCE2EC),
+    bezelInner = Color(0xFFC8D1DE),
+    lcdBackground = Color(0xFFF4F6F9),
+    lcdSurface = Color(0xFFFFFFFF),
+    lcdSurfaceElevated = Color(0xFFF7F9FC),
+    lcdTextPrimary = Color(0xFF141923),
+    lcdTextSecondary = Color(0xFF6B7285),
+    lcdDivider = Color(0xFFE0E5EE),
+    accentPrimary = Color(0xFF0037B0),       // Electric Cobalt
+    accentSecondary = Color(0xFF006A63),     // Deep Teal
+    accentPositive = Color(0xFF006A63),      // Deep Teal (paired w/ Acid Mint)
+    accentWarning = Color(0xFFB45309),       // Signal Amber
+    accentDanger = Color(0xFFBA1A1A),        // Crisp Signal Error
+    primaryContainer = Color(0xFF1D4ED8),
+    primaryLip = Color(0xFF002170),          // Cobalt Lip
+    secondaryContainer = Color(0xFF99EFE5),  // Acid Mint
+    secondaryLip = Color(0xFF004C47),
+    tertiaryContainer = Color(0xFFFEF3C7),   // Soft Amber Container
+    tertiaryLip = Color(0xFF833B06),
+    limeAccent = Color(0xFFC4F135),          // Fluorescent Lime
+    limeLip = Color(0xFF8DB814),
+    limeOnColor = Color(0xFF182402),
+    surfaceRecessed = Color(0xFFE4E8EF),     // Recessed Instrument Well
+    surfaceBright = Color(0xFFFFFFFF),
+    outlineStrong = Color(0xFF6B7285),
+    lipNeutral = Color(0xFFCBD4E1),
+    inverseSurface = Color(0xFF141923),
+    inverseLip = Color(0xFF06080C),
+    onInverseSurface = Color(0xFFF7F9FC),
+    wheelOuter = Color(0xFFE4E8EF),
+    wheelInnerRing = Color(0xFFCBD4E1),
     wheelCenter = Color(0xFFFFFFFF),
-    wheelCenterPressed = Color(0xFFE5E9F0),
-    wheelGlyph = Color(0xFF636D7C),
-    wheelCenterGlyph = Color(0xFF2E5C8A),
+    wheelCenterPressed = Color(0xFFE4E8EF),
+    wheelGlyph = Color(0xFF475061),
+    wheelCenterGlyph = Color(0xFF0037B0),
+  )
+
+val SilverPodPalette =
+  WhitePodPalette.copy(
+    shellTop = Color(0xFFECEFF4),
+    shellBottom = Color(0xFFE0E5EE),
+    lcdBackground = Color(0xFFECEFF4),
+    lcdSurface = Color(0xFFF7F9FC),
+    surfaceRecessed = Color(0xFFDCE2EB),
+    lipNeutral = Color(0xFFC0C9D8),
+  )
+
+// Cool Titanium Gray (no warm terracotta!)
+val SandPodPalette =
+  WhitePodPalette.copy(
+    shellTop = Color(0xFFE8ECF2),
+    shellBottom = Color(0xFFD8DEE8),
+    lcdBackground = Color(0xFFECEFF4),
+    lcdSurface = Color(0xFFF8FAFC),
+    surfaceRecessed = Color(0xFFD9E0EA),
+    accentPrimary = Color(0xFF1D4ED8),
+    primaryLip = Color(0xFF0F2D8A),
+    lipNeutral = Color(0xFFBDC6D4),
+  )
+
+// Dark Graphite Mode harmonized with Cobalt / Lime / Acid Mint / Amber
+val GraphitePodPalette =
+  PodPalette(
+    isDarkLcd = true,
+    shellTop = Color(0xFF141923),
+    shellBottom = Color(0xFF0B0E14),
+    shellBorder = Color(0xFF283040),
+    shellHighlight = Color(0xFF394356),
+    bezelOuter = Color(0xFF090C11),
+    bezelInner = Color(0xFF12161F),
+    lcdBackground = Color(0xFF0E1219),
+    lcdSurface = Color(0xFF161C27),
+    lcdSurfaceElevated = Color(0xFF1E2635),
+    lcdTextPrimary = Color(0xFFF4F6F9),
+    lcdTextSecondary = Color(0xFF8E98AB),
+    lcdDivider = Color(0xFF262F40),
+    accentPrimary = Color(0xFF3B6EF5),       // Bright Cobalt for Dark Surface
+    accentSecondary = Color(0xFF5EEAD4),     // Luminous Acid Mint
+    accentPositive = Color(0xFF5EEAD4),
+    accentWarning = Color(0xFFF59E0B),       // Luminous Signal Amber
+    accentDanger = Color(0xFFF87171),
+    primaryContainer = Color(0xFF1D4ED8),
+    primaryLip = Color(0xFF1E3A8A),
+    secondaryContainer = Color(0xFF113B38),
+    secondaryLip = Color(0xFF0A2422),
+    tertiaryContainer = Color(0xFF3F2808),
+    tertiaryLip = Color(0xFF261804),
+    limeAccent = Color(0xFFC4F135),
+    limeLip = Color(0xFF8DB814),
+    limeOnColor = Color(0xFF182402),
+    surfaceRecessed = Color(0xFF0A0D13),
+    surfaceBright = Color(0xFF20293A),
+    outlineStrong = Color(0xFF475569),
+    lipNeutral = Color(0xFF070A0F),
+    inverseSurface = Color(0xFFF4F6F9),
+    inverseLip = Color(0xFFCBD4E1),
+    onInverseSurface = Color(0xFF141923),
+    wheelOuter = Color(0xFF1E2635),
+    wheelInnerRing = Color(0xFF12161F),
+    wheelCenter = Color(0xFF161C27),
+    wheelCenterPressed = Color(0xFF0E1219),
+    wheelGlyph = Color(0xFFB5BFC9),
+    wheelCenterGlyph = Color(0xFFC4F135),
   )
 
 fun paletteForFinish(finish: ShellFinish): PodPalette =

@@ -49,6 +49,7 @@ import com.example.ui.components.MarmotAiFloatingButton
 import com.example.ui.components.MarmotAiGlassChatOverlay
 import com.example.ui.components.PodMainMenuScreen
 import com.example.ui.components.PodSettingsScreen
+import com.example.ui.components.TactileFloatingNavBar
 import com.example.ui.screens.ArMeasureScreen
 import com.example.ui.screens.CarCareScreen
 import com.example.ui.screens.FullscreenLedMarqueeOverlay
@@ -166,7 +167,7 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
             .windowInsetsPadding(WindowInsets.safeDrawing),
       ) {
         Column(modifier = Modifier.fillMaxSize()) {
-        // Full-screen LCD Glass Container
+        // Airy Full-Bleed Metallic Hardware Container
         LcdBezelContainer(
           screenTitle = uiState.currentScreen.title,
           screenBadge = uiState.currentScreen.badge,
@@ -177,7 +178,7 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
           isMetronomeActive = uiState.metronome.isPlaying,
           isTimerActive = uiState.workout.isRunning || uiState.focus.isRunning || uiState.health.isRunning,
           isGpsLocked = outdoorState.hasLocationFix,
-          modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 6.dp),
+          modifier = Modifier.fillMaxSize(),
         ) {
           AnimatedContent(
             targetState = uiState.currentScreen,
@@ -195,6 +196,10 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
                   onSelectIndex = viewModel::selectMainMenuIndex,
                   onOpenScreen = viewModel::openScreen,
                   onUpdateMotto = viewModel::setHomeMotto,
+                  onOpenOutdoorPage = { page ->
+                    viewModel.setOutdoorPage(page)
+                    viewModel.openScreen(PodScreen.OUTDOOR_LAB)
+                  },
                 )
               PodScreen.MUSIC_STUDIO ->
                 MusicStudioScreen(
@@ -344,7 +349,31 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
         )
       }
 
-      // Bottom-Right Floating Cute Marmot AI Assistant Entry
+      // Tactile Floating Bottom Quick-Nav Dock (shown on main tool hubs)
+      val showFloatingDock =
+        !aiState.isOverlayOpen &&
+          !uiState.socialParty.isLedFullscreen &&
+          (uiState.currentScreen == PodScreen.MAIN_MENU ||
+            uiState.currentScreen == PodScreen.OUTDOOR_LAB ||
+            uiState.currentScreen == PodScreen.MUSIC_STUDIO ||
+            uiState.currentScreen == PodScreen.LIFE_PROGRESS)
+
+      AnimatedVisibility(
+        visible = showFloatingDock,
+        enter = fadeIn(tween(180)),
+        exit = fadeOut(tween(140)),
+        modifier =
+          Modifier.align(Alignment.BottomCenter)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(bottom = 14.dp),
+      ) {
+        TactileFloatingNavBar(
+          currentScreen = uiState.currentScreen,
+          onNavigate = { target -> viewModel.openScreen(target) },
+        )
+      }
+
+      // Bottom-Right Floating Cute Marmot AI Assistant Entry (Lime Tactile Frame)
       AnimatedVisibility(
         visible = !aiState.isOverlayOpen && !uiState.socialParty.isLedFullscreen,
         enter = scaleIn(tween(180)) + fadeIn(tween(180)),
@@ -352,7 +381,7 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
         modifier =
           Modifier.align(Alignment.BottomEnd)
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(end = 18.dp, bottom = 18.dp),
+            .padding(end = 16.dp, bottom = if (showFloatingDock) 78.dp else 18.dp),
       ) {
         MarmotAiFloatingButton(
           onClick = { viewModel.setAiOverlayOpen(true) },

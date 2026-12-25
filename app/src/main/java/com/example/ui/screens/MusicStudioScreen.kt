@@ -57,10 +57,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.audio.MusicTheory
+import com.example.ui.components.RecessedInstrumentWell
+import com.example.ui.components.TactileButton
+import com.example.ui.components.TactileCard
+import com.example.ui.components.TactileChip
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.LocalPodPalette
 import com.example.ui.theme.TabularDisplayStyle
 import com.example.ui.theme.TabularSmallStyle
+import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlin.math.cos
+import kotlin.math.sin
 import com.example.viewmodel.MetronomeUiState
 import com.example.viewmodel.MusicSubMode
 import com.example.viewmodel.TimeSignature
@@ -98,39 +105,46 @@ fun MusicStudioScreen(
     }
   }
 
-  Column(modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp)) {
-    // Sub-mode switcher (48.dp min height target)
-    Row(
-      modifier =
-        Modifier.fillMaxWidth()
-          .height(48.dp)
-          .clip(RoundedCornerShape(12.dp))
-          .background(palette.lcdSurface)
-          .padding(4.dp),
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
+  Column(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 6.dp)) {
+    // Recessed segmented switcher matching Stitch mockup (48dp touch height)
+    RecessedInstrumentWell(
+      cornerRadius = 999.dp,
+      modifier = Modifier.fillMaxWidth().height(48.dp),
     ) {
-      MusicSubMode.entries.forEach { mode ->
-        val selected = mode == subMode
-        Box(
-          modifier =
-            Modifier.weight(1f)
-              .fillMaxSize()
-              .clip(RoundedCornerShape(9.dp))
-              .background(if (selected) palette.accentPrimary else Color.Transparent)
-              .clickable { onSelectSubMode(mode) }
-              .testTag("music_tab_${mode.name.lowercase()}"),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            text = mode.label,
-            style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.sp),
-            color =
-              if (selected) {
-                if (palette.isDarkLcd) palette.lcdBackground else palette.lcdSurfaceElevated
-              } else {
-                palette.lcdTextSecondary
-              },
-          )
+      Row(
+        modifier = Modifier.fillMaxSize().padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        MusicSubMode.entries.forEach { mode ->
+          val selected = mode == subMode
+          Box(
+            modifier =
+              Modifier.weight(1f)
+                .fillMaxSize()
+                .clip(RoundedCornerShape(999.dp))
+                .background(if (selected) palette.lipNeutral else Color.Transparent)
+                .padding(bottom = if (selected) 2.dp else 0.dp)
+                .clickable { onSelectSubMode(mode) }
+                .testTag("music_tab_${mode.name.lowercase()}"),
+            contentAlignment = Alignment.Center,
+          ) {
+            Box(
+              modifier =
+                Modifier.fillMaxSize()
+                  .clip(RoundedCornerShape(999.dp))
+                  .background(if (selected) palette.lcdSurface else Color.Transparent),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text(
+                text = mode.label,
+                style = MaterialTheme.typography.titleMedium.copy(
+                  fontSize = 13.sp,
+                  fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                ),
+                color = if (selected) palette.lcdTextPrimary else palette.lcdTextSecondary,
+              )
+            }
+          }
         }
       }
     }
@@ -201,258 +215,303 @@ private fun TunerPane(
     )
 
   Column(
-    modifier = modifier.verticalScroll(rememberScrollState()),
-    verticalArrangement = Arrangement.spacedBy(8.dp),
+    modifier = modifier.verticalScroll(rememberScrollState()).padding(bottom = 104.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    // Instrument preset chips (48.dp touch height)
+    // Tactile instrument preset chips (dark active pill)
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       TunerInstrument.entries.forEach { inst ->
         val selected = inst == state.instrument
-        Box(
-          modifier =
-            Modifier.weight(1f)
-              .height(48.dp)
-              .clip(RoundedCornerShape(10.dp))
-              .background(if (selected) palette.lcdSurfaceElevated else palette.lcdSurface)
-              .border(
-                1.dp,
-                if (selected) palette.accentPrimary else palette.lcdDivider,
-                RoundedCornerShape(10.dp),
-              )
-              .clickable { onSelectInstrument(inst) }
-              .testTag("tuner_inst_${inst.name.lowercase()}"),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            text = inst.label,
-            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
-            color = if (selected) palette.accentPrimary else palette.lcdTextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
+        TactileChip(
+          label = inst.label,
+          selected = selected,
+          onClick = { onSelectInstrument(inst) },
+          modifier = Modifier.weight(1f).testTag("tuner_inst_${inst.name.lowercase()}"),
+        )
       }
     }
 
-    // Main pitch & cents meter card
-    Surface(
-      color = palette.lcdSurface,
-      shape = RoundedCornerShape(14.dp),
-      modifier = Modifier.fillMaxWidth(),
-    ) {
-      Column(modifier = Modifier.padding(12.dp)) {
+    // Main Pitch & Arch Cents Gauge Tactile Card
+    TactileCard(modifier = Modifier.fillMaxWidth()) {
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        // Acid-Mint Tuned Status Pill + Mic Toggle
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Row(verticalAlignment = Alignment.Bottom) {
-            val displayNote =
-              if (isConfident) {
-                "${state.reading.noteName}${state.reading.octave ?: ""}"
-              } else {
-                state.selectedString?.let { "${it.noteName}${it.octave}" } ?: "--"
-              }
+          Box(
+            modifier =
+              Modifier.clip(RoundedCornerShape(999.dp))
+                .background(
+                  when {
+                    isInTune -> palette.secondaryContainer
+                    isConfident -> palette.tertiaryContainer
+                    else -> palette.surfaceRecessed
+                  }
+                )
+                .padding(horizontal = 11.dp, vertical = 5.dp),
+          ) {
             Text(
-              text = displayNote,
-              style = TabularDisplayStyle.copy(fontSize = 34.sp),
-              color = if (isConfident) statusColor else palette.lcdTextPrimary,
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            val freqLabel =
-              if (isConfident && state.reading.frequencyHz != null) {
-                String.format(Locale.US, "%.1f Hz", state.reading.frequencyHz)
-              } else {
-                state.selectedString?.let {
-                  String.format(Locale.US, "目标 %.1f Hz", it.frequency(a4RefHz))
-                } ?: "A4=${a4RefHz}Hz"
-              }
-            Text(
-              text = freqLabel,
-              style = TabularSmallStyle,
-              color = palette.lcdTextSecondary,
-              modifier = Modifier.padding(bottom = 6.dp),
+              text =
+                when {
+                  !isConfident -> "准备收音 · A4=${a4RefHz}Hz"
+                  isInTune -> "音准已校准 · 0¢"
+                  activeCents < 0 -> String.format(Locale.US, "偏低 %.0f¢ · 请拧紧", activeCents)
+                  else -> String.format(Locale.US, "偏高 +%.0f¢ · 请微松", activeCents)
+                },
+              style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+              color =
+                when {
+                  isInTune -> palette.accentSecondary
+                  isConfident -> palette.accentWarning
+                  else -> palette.lcdTextSecondary
+                },
             )
           }
 
-          // Mic / Listen pill (48.dp touch height)
           Box(
-            modifier =
-              Modifier.height(48.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(
-                  if (state.isMicListening) palette.accentSecondary.copy(alpha = 0.2f)
-                  else palette.lcdSurfaceElevated
-                )
-                .border(
-                  1.dp,
-                  if (state.isMicListening) palette.accentSecondary else palette.lcdDivider,
-                  RoundedCornerShape(10.dp),
-                )
-                .clickable {
-                  if (state.hasMicPermission) {
-                    onToggleMic()
-                  } else {
-                    micLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                  }
-                }
-                .padding(horizontal = 12.dp)
-                .testTag("tuner_mic_button"),
             contentAlignment = Alignment.Center,
+            modifier =
+              Modifier.size(48.dp)
+                .clickable {
+                  if (state.hasMicPermission) onToggleMic()
+                  else micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
+                .testTag("tuner_mic_button"),
           ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              Icon(
-                imageVector = if (state.isMicListening) Icons.Rounded.Mic else Icons.Rounded.MicOff,
-                contentDescription = "麦克风监听开关",
-                tint = if (state.isMicListening) palette.accentSecondary else palette.lcdTextSecondary,
-                modifier = Modifier.size(16.dp),
-              )
-              Spacer(modifier = Modifier.width(5.dp))
-              Text(
-                text =
-                  when {
-                    state.isMicListening -> "收音中"
-                    state.hasMicPermission -> "开启收音"
-                    else -> "授权麦克风"
-                  },
-                style = MaterialTheme.typography.labelMedium,
-                color = if (state.isMicListening) palette.accentSecondary else palette.lcdTextPrimary,
-              )
+            Box(
+              modifier =
+                Modifier.size(38.dp)
+                  .clip(CircleShape)
+                  .background(if (state.isMicListening) palette.limeLip else palette.lipNeutral)
+                  .padding(bottom = 2.5.dp),
+            ) {
+              Box(
+                contentAlignment = Alignment.Center,
+                modifier =
+                  Modifier.matchParentSize()
+                    .clip(CircleShape)
+                    .background(if (state.isMicListening) palette.limeAccent else palette.lcdSurfaceElevated),
+              ) {
+                Icon(
+                  imageVector = if (state.isMicListening) Icons.Rounded.Mic else Icons.Rounded.MicOff,
+                  contentDescription = "麦克风监听开关",
+                  tint = if (state.isMicListening) palette.limeOnColor else palette.lcdTextSecondary,
+                  modifier = Modifier.size(18.dp),
+                )
+              }
             }
           }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        // Semicircular Stitch Arch Gauge
+        Box(
+          modifier = Modifier.fillMaxWidth().height(126.dp),
+          contentAlignment = Alignment.BottomCenter,
+        ) {
+          Canvas(modifier = Modifier.fillMaxWidth().height(118.dp)) {
+            val w = size.width
+            val h = size.height
+            val cx = w / 2f
+            val cy = h - 8.dp.toPx()
+            val radius = (minOf(w / 2f - 28.dp.toPx(), h - 18.dp.toPx())).coerceAtLeast(40f)
 
-        // Precision Linear Strobe / Cents Gauge
-        Canvas(modifier = Modifier.fillMaxWidth().height(34.dp)) {
-          val w = size.width
-          val h = size.height
-          val cy = h / 2f
-          val pad = 12.dp.toPx()
-          val trackW = w - pad * 2f
+            // Recessed gray arch track
+            drawArc(
+              color = palette.surfaceRecessed,
+              startAngle = 180f,
+              sweepAngle = 180f,
+              useCenter = false,
+              topLeft = Offset(cx - radius, cy - radius),
+              size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 2f),
+              style = Stroke(width = 10.dp.toPx(), cap = StrokeCap.Round),
+            )
 
-          // Center sweet-spot highlight (-5¢ to +5¢)
-          val sweetW = trackW * 0.1f
-          drawLine(
-            color = palette.accentPositive.copy(alpha = 0.28f),
-            start = Offset(w / 2f - sweetW / 2f, cy),
-            end = Offset(w / 2f + sweetW / 2f, cy),
-            strokeWidth = 10.dp.toPx(),
-            cap = StrokeCap.Round,
-          )
+            // Center sweet-spot highlight arc (-5¢..+5¢)
+            drawArc(
+              color = palette.accentSecondary,
+              startAngle = 264f,
+              sweepAngle = 12f,
+              useCenter = false,
+              topLeft = Offset(cx - radius, cy - radius),
+              size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 2f),
+              style = Stroke(width = 10.dp.toPx(), cap = StrokeCap.Round),
+            )
 
-          // Tick marks (-50 to +50 every 10 cents)
-          for (c in -50..50 step 10) {
-            val x = pad + trackW * ((c + 50f) / 100f)
-            val tickH = if (c == 0) 14.dp.toPx() else if (c % 20 == 0) 9.dp.toPx() else 5.dp.toPx()
+            // Needle line driven by cents (-50..+50 maps to 180..360 deg)
+            val norm = (animatedCents.coerceIn(-50f, 50f) + 50f) / 100f
+            val angleDeg = 180f + (norm * 180f)
+            val rad = Math.toRadians(angleDeg.toDouble())
+            val tipX = cx + (cos(rad) * (radius - 2.dp.toPx())).toFloat()
+            val tipY = cy + (sin(rad) * (radius - 2.dp.toPx())).toFloat()
             drawLine(
-              color = if (c == 0) palette.accentPositive else palette.lcdDivider,
-              start = Offset(x, cy - tickH),
-              end = Offset(x, cy + tickH),
-              strokeWidth = if (c == 0) 2.5.dp.toPx() else 1.5.dp.toPx(),
+              color = if (isConfident) statusColor else palette.inverseSurface,
+              start = Offset(cx, cy),
+              end = Offset(tipX, tipY),
+              strokeWidth = 3.dp.toPx(),
               cap = StrokeCap.Round,
+            )
+            drawCircle(
+              color = palette.inverseSurface,
+              radius = 6.dp.toPx(),
+              center = Offset(cx, cy),
+            )
+            drawCircle(
+              color = if (isInTune) palette.accentSecondary else palette.accentPrimary,
+              radius = 2.5.dp.toPx(),
+              center = Offset(cx, cy),
             )
           }
 
-          // Needle indicator
-          val norm = ((animatedCents.coerceIn(-50f, 50f) + 50f) / 100f)
-          val needleX = pad + trackW * norm
-          drawCircle(
-            color = statusColor,
-            radius = 7.dp.toPx(),
-            center = Offset(needleX, cy),
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Text("-50", style = TabularSmallStyle, color = palette.lcdTextSecondary)
+            Text("+50", style = TabularSmallStyle, color = palette.lcdTextSecondary)
+          }
+        }
+
+        // Bold Centered Note & Frequency Readout
+        val displayNote =
+          if (isConfident) {
+            "${state.reading.noteName}${state.reading.octave ?: ""}"
+          } else {
+            state.selectedString?.let { "${it.noteName}${it.octave}" } ?: "--"
+          }
+        val freqLabel =
+          if (isConfident && state.reading.frequencyHz != null) {
+            String.format(Locale.US, "%.1f Hz", state.reading.frequencyHz)
+          } else {
+            state.selectedString?.let {
+              String.format(Locale.US, "%.1f Hz", it.frequency(a4RefHz))
+            } ?: "A4=${a4RefHz}Hz"
+          }
+
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+          Text(
+            text = displayNote,
+            style = TabularDisplayStyle.copy(fontSize = 36.sp, fontWeight = FontWeight.ExtraBold),
+            color = if (isConfident) statusColor else palette.lcdTextPrimary,
+          )
+          Text(
+            text = freqLabel,
+            style = TabularSmallStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+            color = palette.lcdTextSecondary,
           )
         }
 
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-          Text("偏低 -50¢", style = TabularSmallStyle, color = palette.lcdTextSecondary)
-          Text(
-            text =
-              when {
-                !isConfident -> "拨弦或点击下方琴弦听参考音"
-                isInTune -> "音准完美 · IN TUNE"
-                activeCents < 0 -> String.format(Locale.US, "偏低 %.0f¢ · 请拧紧", activeCents)
-                else -> String.format(Locale.US, "偏高 +%.0f¢ · 请微松", activeCents)
-              },
-            style = MaterialTheme.typography.labelMedium,
-            color = statusColor,
-          )
-          Text("+50¢ 偏高", style = TabularSmallStyle, color = palette.lcdTextSecondary)
+        // 3 Tactile Calibration Pills
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          val flatActive = isConfident && activeCents < -5f
+          val sharpActive = isConfident && activeCents > 5f
+          CalibrationMiniPill(label = "偏低", active = flatActive, activeColor = palette.accentWarning)
+          CalibrationMiniPill(label = "准确 0¢", active = isInTune || !isConfident, activeColor = palette.inverseSurface)
+          CalibrationMiniPill(label = "偏高", active = sharpActive, activeColor = palette.accentWarning)
         }
       }
     }
 
-    // String Pegs (Standard Guitar 6 strings or Ukulele 4 strings)
+    // Tactile String Keycaps (Electric Cobalt when selected, physical bottom lip)
     if (state.activeStrings.isNotEmpty()) {
-      Text(
-        text = "参考琴弦 (点击或按轮盘中键发声 · 旋转轮盘切换)",
-        style = MaterialTheme.typography.labelSmall,
-        color = palette.lcdTextSecondary,
-      )
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = "手动选弦",
+          style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+          color = palette.lcdTextPrimary,
+        )
+        Text(
+          text = "点击试听基准音",
+          style = MaterialTheme.typography.labelSmall,
+          color = palette.lcdTextSecondary,
+        )
+      }
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
         state.activeStrings.forEachIndexed { idx, str ->
           val selected = idx == state.selectedStringIndex
-          Column(
+          Box(
             modifier =
               Modifier.weight(1f)
-                .height(54.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(
-                  if (selected) palette.accentPrimary.copy(alpha = 0.2f)
-                  else palette.lcdSurface
-                )
-                .border(
-                  1.dp,
-                  if (selected) palette.accentPrimary else palette.lcdDivider,
-                  RoundedCornerShape(10.dp),
-                )
+                .height(66.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (selected) palette.primaryLip else palette.lipNeutral)
+                .padding(bottom = 3.5.dp)
                 .clickable { onSelectString(idx) }
                 .testTag("tuner_string_$idx"),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
           ) {
-            Text(
-              text = "${str.noteName}${str.octave}",
-              fontFamily = JetBrainsMonoFamily,
-              fontWeight = FontWeight.SemiBold,
-              fontSize = 14.sp,
-              color = if (selected) palette.accentPrimary else palette.lcdTextPrimary,
-            )
-            Text(
-              text = "${str.number}弦",
-              style = MaterialTheme.typography.labelSmall,
-              color = palette.lcdTextSecondary,
-            )
+            Column(
+              modifier =
+                Modifier.fillMaxSize()
+                  .clip(RoundedCornerShape(14.dp))
+                  .background(if (selected) palette.accentPrimary else palette.lcdSurface)
+                  .border(
+                    1.dp,
+                    if (selected) palette.accentPrimary else palette.lcdDivider,
+                    RoundedCornerShape(14.dp),
+                  ),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.Center,
+            ) {
+              Text(
+                text = "${str.number}弦",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                color = if (selected) Color.White.copy(alpha = 0.8f) else palette.lcdTextSecondary,
+              )
+              Text(
+                text = "${str.noteName}${str.octave}",
+                fontFamily = JetBrainsMonoFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                color = if (selected) Color.White else palette.lcdTextPrimary,
+              )
+            }
           }
         }
       }
     } else {
-      // Chromatic mode: Reference A4 tone trigger
-      Button(
+      TactileButton(
+        label = "播放 A4 ($a4RefHz Hz) 标准参考音",
+        icon = Icons.Rounded.VolumeUp,
         onClick = onPluckSelected,
-        colors =
-          ButtonDefaults.buttonColors(
-            containerColor = palette.lcdSurfaceElevated,
-            contentColor = palette.accentPrimary,
-          ),
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("tuner_play_a4"),
-      ) {
-        Icon(Icons.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(modifier = Modifier.width(8.dp))
-        Text("播放 A4 (${a4RefHz} Hz) 标准参考音", style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.5.sp))
-      }
+        modifier = Modifier.fillMaxWidth().testTag("tuner_play_a4"),
+      )
     }
+  }
+}
+
+@Composable
+private fun CalibrationMiniPill(
+  label: String,
+  active: Boolean,
+  activeColor: Color,
+) {
+  val palette = LocalPodPalette.current
+  Box(
+    modifier =
+      Modifier.clip(RoundedCornerShape(999.dp))
+        .background(if (active) activeColor else palette.surfaceRecessed)
+        .padding(horizontal = 12.dp, vertical = 5.dp),
+  ) {
+    Text(
+      text = label,
+      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+      color = if (active) Color.White else palette.lcdTextSecondary,
+    )
   }
 }
 

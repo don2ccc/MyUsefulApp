@@ -70,6 +70,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.LocationWaypointRecord
 import com.example.sensors.OutdoorTelemetryState
+import com.example.ui.components.RecessedInstrumentWell
+import com.example.ui.components.TactileButton
+import com.example.ui.components.TactileCard
 import com.example.ui.theme.LocalPodPalette
 import com.example.ui.theme.TabularDisplayStyle
 import com.example.ui.theme.TabularMediumStyle
@@ -102,41 +105,48 @@ fun OutdoorLabScreen(
       onLocationPermissionChanged(granted)
     }
 
-  Column(modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp)) {
-    // Sub-page pills (48.dp height)
-    Row(
-      modifier =
-        Modifier.fillMaxWidth()
-          .height(48.dp)
-          .clip(RoundedCornerShape(12.dp))
-          .background(palette.lcdSurface)
-          .padding(4.dp),
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
+  Column(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 6.dp)) {
+    // Recessed sub-page switcher matching Stitch mockup (48dp touch height)
+    RecessedInstrumentWell(
+      cornerRadius = 999.dp,
+      modifier = Modifier.fillMaxWidth().height(48.dp),
     ) {
-      OutdoorPage.entries.forEach { p ->
-        val selected = p == page
-        Box(
-          modifier =
-            Modifier.weight(1f)
-              .fillMaxSize()
-              .clip(RoundedCornerShape(9.dp))
-              .background(if (selected) palette.accentSecondary else Color.Transparent)
-              .clickable { onSelectPage(p) }
-              .testTag("outdoor_tab_${p.name.lowercase()}"),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            text = p.label,
-            style = MaterialTheme.typography.titleMedium.copy(fontSize = 12.sp),
-            color =
-              if (selected) {
-                if (palette.isDarkLcd) palette.lcdBackground else palette.lcdSurfaceElevated
-              } else {
-                palette.lcdTextSecondary
-              },
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
+      Row(
+        modifier = Modifier.fillMaxSize().padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        OutdoorPage.entries.forEach { p ->
+          val selected = p == page
+          Box(
+            modifier =
+              Modifier.weight(1f)
+                .fillMaxSize()
+                .clip(RoundedCornerShape(999.dp))
+                .background(if (selected) palette.lipNeutral else Color.Transparent)
+                .padding(bottom = if (selected) 2.dp else 0.dp)
+                .clickable { onSelectPage(p) }
+                .testTag("outdoor_tab_${p.name.lowercase()}"),
+            contentAlignment = Alignment.Center,
+          ) {
+            Box(
+              modifier =
+                Modifier.fillMaxSize()
+                  .clip(RoundedCornerShape(999.dp))
+                  .background(if (selected) palette.accentPrimary else Color.Transparent),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text(
+                text = p.label,
+                style = MaterialTheme.typography.titleMedium.copy(
+                  fontSize = 11.5.sp,
+                  fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                ),
+                color = if (selected) Color.White else palette.lcdTextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
         }
       }
     }
@@ -870,9 +880,9 @@ private fun CompassWaypointPane(
                 drawLine(
                   color =
                     when (deg) {
-                      0 -> palette.accentDanger
-                      90, 180, 270 -> palette.accentPrimary
-                      else -> palette.lcdTextSecondary.copy(alpha = 0.5f)
+                      0 -> palette.accentPrimary
+                      90, 180, 270 -> palette.accentSecondary
+                      else -> palette.lcdTextSecondary.copy(alpha = 0.45f)
                     },
                   start = Offset(c.x + (cos(rad) * inner).toFloat(), c.y + (sin(rad) * inner).toFloat()),
                   end = Offset(c.x + (cos(rad) * r).toFloat(), c.y + (sin(rad) * r).toFloat()),
@@ -881,7 +891,7 @@ private fun CompassWaypointPane(
                 )
               }
 
-              // North needle triangle
+              // Cobalt North needle triangle
               val path =
                 Path().apply {
                   moveTo(c.x, c.y - r * 0.62f)
@@ -889,7 +899,7 @@ private fun CompassWaypointPane(
                   lineTo(c.x + 6.dp.toPx(), c.y)
                   close()
                 }
-              drawPath(path, color = palette.accentDanger)
+              drawPath(path, color = palette.accentPrimary)
             }
 
             // Fixed lubber line at top

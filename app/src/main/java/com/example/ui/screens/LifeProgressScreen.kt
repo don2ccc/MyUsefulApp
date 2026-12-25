@@ -71,6 +71,8 @@ import com.example.data.LifeProgressConfig
 import com.example.life.LifeBarDimension
 import com.example.life.LifeProgressMath
 import com.example.life.LifeProgressSnapshot
+import com.example.ui.components.RecessedInstrumentWell
+import com.example.ui.components.TactileCard
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.LocalPodPalette
 import com.example.ui.theme.TabularSmallStyle
@@ -118,9 +120,53 @@ fun LifeProgressScreen(
   var widgetStatusNotice by remember { mutableStateOf<String?>(null) }
 
   Column(
-    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
+    modifier =
+      Modifier.fillMaxSize()
+        .verticalScroll(rememberScrollState())
+        .padding(horizontal = 16.dp)
+        .padding(top = 8.dp, bottom = 104.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
+    // 0. Stitch Hero Readout + Fluorescent Lime Age Pill
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.Bottom,
+    ) {
+      Column {
+        Text(
+          text = "已点亮人生",
+          style = MaterialTheme.typography.labelSmall,
+          color = palette.lcdTextSecondary,
+        )
+        Text(
+          text = snapshot.lifePercentText,
+          fontFamily = JetBrainsMonoFamily,
+          fontSize = 32.sp,
+          fontWeight = FontWeight.ExtraBold,
+          color = palette.lcdTextPrimary,
+        )
+      }
+      Box(
+        modifier =
+          Modifier.clip(RoundedCornerShape(999.dp))
+            .background(palette.limeLip)
+            .padding(bottom = 2.5.dp),
+      ) {
+        Text(
+          text = String.format(Locale.US, "%.1f 岁", snapshot.livedYearsExact),
+          fontFamily = JetBrainsMonoFamily,
+          fontSize = 12.5.sp,
+          fontWeight = FontWeight.Bold,
+          color = palette.limeOnColor,
+          modifier =
+            Modifier.clip(RoundedCornerShape(999.dp))
+              .background(palette.limeAccent)
+              .padding(horizontal = 12.dp, vertical = 6.dp),
+        )
+      }
+    }
+
     // 1. Minimalist Monochrome Progress Card (live mirror of Desktop Widget)
     MonochromeLifeBarCard(
       config = config,
@@ -427,6 +473,9 @@ fun LifeProgressScreen(
       }
     }
 
+    // 7. Time-Scale Color-Blocked Bars & Milestone Countdowns (Stitch)
+    StitchTimeScalesAndMilestones(config = config, snapshot = snapshot, nowMillis = nowMillis)
+
     Spacer(Modifier.height(6.dp))
   }
 
@@ -649,57 +698,279 @@ private fun LifeYearsMatrix(
 ) {
   val palette = LocalPodPalette.current
   val rows = (totalYears + 9) / 10
-  val filledColor = if (palette.isDarkLcd) Color.White else Color(0xFF141416)
-  val currentColor = if (palette.isDarkLcd) Color(0xFFA1A1AA) else Color(0xFF71717A)
-  val emptyBorder = if (palette.isDarkLcd) Color(0xFF3F3F46) else Color(0xFFD4D4D8)
+  // High-contrast Stitch color swatches for lived decades/years
+  val swatchPalette =
+    remember {
+      listOf(
+        Color(0xFF0037B0), // Electric Cobalt
+        Color(0xFF006A63), // Deep Teal
+        Color(0xFF1D4ED8), // Cobalt Container
+        Color(0xFFC4F135), // Fluorescent Lime
+        Color(0xFFB45309), // Signal Amber
+        Color(0xFF99EFE5), // Acid Mint
+        Color(0xFF141923), // Ink Navy
+      )
+    }
+  var selectedSwatchIdx by remember { mutableIntStateOf(0) }
+  val emptyFill = if (palette.isDarkLcd) Color(0xFF1A2230) else Color(0xFFDCE2EC)
 
-  Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-    for (r in 0 until rows) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-        verticalAlignment = Alignment.CenterVertically,
+  Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    RecessedInstrumentWell(cornerRadius = 16.dp, modifier = Modifier.fillMaxWidth()) {
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
       ) {
-        Text(
-          text = String.format(Locale.US, "%02d", r * 10),
-          fontFamily = JetBrainsMonoFamily,
-          fontSize = 9.5.sp,
-          color = palette.lcdTextSecondary,
-          modifier = Modifier.width(20.dp),
-        )
-        for (c in 0 until 10) {
-          val yearIdx = r * 10 + c
-          if (yearIdx < totalYears) {
-            val isLived = yearIdx < completedYears
-            val isCurrent = yearIdx == completedYears
-            Box(
-              modifier =
-                Modifier.weight(1f)
-                  .height(14.dp)
-                  .clip(RoundedCornerShape(3.dp))
-                  .background(
-                    when {
-                      isLived -> filledColor
-                      isCurrent -> currentColor.copy(alpha = 0.35f)
-                      else -> Color.Transparent
-                    }
-                  )
-                  .border(
-                    width = 1.dp,
-                    color =
-                      when {
-                        isLived -> filledColor
-                        isCurrent -> filledColor
-                        else -> emptyBorder
-                      },
-                    shape = RoundedCornerShape(3.dp),
-                  ),
-            )
-          } else {
-            Spacer(Modifier.weight(1f))
+        for (r in 0 until rows) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            for (c in 0 until 10) {
+              val yearIdx = r * 10 + c
+              if (yearIdx < totalYears) {
+                val isLived = yearIdx < completedYears
+                val isCurrent = yearIdx == completedYears
+                val cellColor =
+                  when {
+                    isCurrent -> swatchPalette[selectedSwatchIdx]
+                    isLived -> swatchPalette[(yearIdx * 3 + r) % swatchPalette.size]
+                    else -> emptyFill
+                  }
+                Box(
+                  modifier =
+                    Modifier.weight(1f)
+                      .height(22.dp)
+                      .clip(RoundedCornerShape(5.dp))
+                      .background(cellColor)
+                      .then(
+                        if (isCurrent) {
+                          Modifier.border(2.dp, palette.inverseSurface, RoundedCornerShape(5.dp))
+                        } else {
+                          Modifier
+                        }
+                      ),
+                )
+              } else {
+                Spacer(Modifier.weight(1f))
+              }
+            }
           }
         }
       }
+    }
+
+    // Current-year swatch selector bar
+    RecessedInstrumentWell(cornerRadius = 12.dp, modifier = Modifier.fillMaxWidth()) {
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = "第 ${completedYears + 1} 年色块",
+          style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+          color = palette.lcdTextPrimary,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          swatchPalette.forEachIndexed { idx, color ->
+            Box(
+              modifier =
+                Modifier.size(20.dp)
+                  .clip(RoundedCornerShape(999.dp))
+                  .background(color)
+                  .then(
+                    if (idx == selectedSwatchIdx) {
+                      Modifier.border(2.dp, palette.inverseSurface, RoundedCornerShape(999.dp))
+                    } else {
+                      Modifier.border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
+                    }
+                  )
+                  .clickable { selectedSwatchIdx = idx },
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun StitchTimeScalesAndMilestones(
+  config: LifeProgressConfig,
+  snapshot: LifeProgressSnapshot,
+  nowMillis: Long,
+) {
+  val palette = LocalPodPalette.current
+  val cal = remember(nowMillis) { Calendar.getInstance().apply { timeInMillis = nowMillis } }
+  val curYear = cal.get(Calendar.YEAR)
+  val curMonth = cal.get(Calendar.MONTH) + 1
+  val curDayOfMonth = cal.get(Calendar.DAY_OF_MONTH)
+  val daysInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+  val monthFraction = (curDayOfMonth.toFloat() / daysInMonth.toFloat()).coerceIn(0f, 1f)
+
+  val rawDayOfWeek = cal.get(Calendar.DAY_OF_WEEK) // Sun=1..Sat=7
+  val isoDayOfWeek = if (rawDayOfWeek == Calendar.SUNDAY) 7 else rawDayOfWeek - 1
+  val weekFraction = (isoDayOfWeek.toFloat() / 7f).coerceIn(0f, 1f)
+
+  // Next birthday countdown
+  val nextBirthdayCal =
+    remember(config.birthMonth, config.birthDay, curYear, nowMillis) {
+      val candidate = Calendar.getInstance().apply {
+        clear()
+        set(curYear, (config.birthMonth - 1).coerceIn(0, 11), config.birthDay.coerceIn(1, 28), 0, 0, 0)
+      }
+      if (candidate.timeInMillis <= nowMillis) {
+        candidate.set(Calendar.YEAR, curYear + 1)
+      }
+      candidate
+    }
+  val daysToBirthday = ((nextBirthdayCal.timeInMillis - nowMillis) / 86_400_000L).coerceAtLeast(0L)
+  val nextAge = nextBirthdayCal.get(Calendar.YEAR) - config.birthYear
+
+  val nextNewYearCal =
+    remember(curYear) {
+      Calendar.getInstance().apply {
+        clear()
+        set(curYear + 1, Calendar.JANUARY, 1, 0, 0, 0)
+      }
+    }
+  val daysToNewYear = ((nextNewYearCal.timeInMillis - nowMillis) / 86_400_000L).coerceAtLeast(0L)
+
+  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Text(
+      text = "时间刻度",
+      style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+      color = palette.lcdTextPrimary,
+    )
+    TactileCard(modifier = Modifier.fillMaxWidth()) {
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        ColorScaleRow(
+          label = "今年 ($curYear)",
+          meta = "${snapshot.yearDayIndex} / ${snapshot.yearTotalDays} 天 · ${snapshot.yearPercentText}",
+          fraction = snapshot.yearProgress,
+          barColor = palette.accentPrimary,
+        )
+        ColorScaleRow(
+          label = "本月 (${curMonth}月)",
+          meta = "$curDayOfMonth / $daysInMonth 天 · ${LifeProgressMath.formatPercent(monthFraction, 1)}",
+          fraction = monthFraction,
+          barColor = palette.accentSecondary,
+        )
+        ColorScaleRow(
+          label = "本周",
+          meta = "$isoDayOfWeek / 7 天 · ${LifeProgressMath.formatPercent(weekFraction, 1)}",
+          fraction = weekFraction,
+          barColor = palette.accentWarning,
+        )
+      }
+    }
+
+    Text(
+      text = "里程碑倒数",
+      style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+      color = palette.lcdTextPrimary,
+    )
+    TactileCard(modifier = Modifier.fillMaxWidth()) {
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "下个整岁生日",
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+            color = palette.lcdTextPrimary,
+          )
+          Text(
+            text = "${nextBirthdayCal.get(Calendar.YEAR)} 年 ${config.birthMonth} 月 ${config.birthDay} 日 · $nextAge 岁",
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.lcdTextSecondary,
+          )
+        }
+        Text(
+          text = "$daysToBirthday 天",
+          fontFamily = JetBrainsMonoFamily,
+          fontSize = 15.sp,
+          fontWeight = FontWeight.Bold,
+          color = palette.accentPrimary,
+        )
+      }
+    }
+    TactileCard(modifier = Modifier.fillMaxWidth()) {
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "距 ${curYear + 1} 新年",
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+            color = palette.lcdTextPrimary,
+          )
+          Text(
+            text = "新的一年即将开启",
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.lcdTextSecondary,
+          )
+        }
+        Text(
+          text = "$daysToNewYear 天",
+          fontFamily = JetBrainsMonoFamily,
+          fontSize = 15.sp,
+          fontWeight = FontWeight.Bold,
+          color = palette.accentSecondary,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun ColorScaleRow(
+  label: String,
+  meta: String,
+  fraction: Float,
+  barColor: Color,
+) {
+  val palette = LocalPodPalette.current
+  Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+        color = palette.lcdTextPrimary,
+      )
+      Text(
+        text = meta,
+        fontFamily = JetBrainsMonoFamily,
+        fontSize = 10.5.sp,
+        color = palette.lcdTextSecondary,
+      )
+    }
+    Box(
+      modifier =
+        Modifier.fillMaxWidth()
+          .height(8.dp)
+          .clip(RoundedCornerShape(999.dp))
+          .background(palette.surfaceRecessed),
+    ) {
+      Box(
+        modifier =
+          Modifier.fillMaxHeight()
+            .fillMaxWidth(fraction = fraction.coerceIn(0.02f, 1f))
+            .clip(RoundedCornerShape(999.dp))
+            .background(barColor),
+      )
     }
   }
 }

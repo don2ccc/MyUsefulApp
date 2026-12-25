@@ -111,51 +111,49 @@ fun MarmotAiFloatingButton(
   modifier: Modifier = Modifier,
 ) {
   val palette = LocalPodPalette.current
-  Surface(
-    onClick = onClick,
-    shape = CircleShape,
-    color = Color(0xFF242C24),
-    shadowElevation = 10.dp,
-    border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.28f)),
+  Box(
     modifier =
       modifier
-        .size(58.dp)
-        .shadow(12.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.25f))
+        .size(60.dp)
+        .shadow(12.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.20f))
+        .clip(CircleShape)
+        .background(palette.limeLip)
+        .padding(bottom = 3.dp)
+        .clickable(onClick = onClick)
         .testTag("marmot_ai_fab"),
+    contentAlignment = Alignment.Center,
   ) {
     Box(
       modifier =
         Modifier.fillMaxSize()
-          .background(
-            Brush.radialGradient(
-              colors = listOf(Color(0xFF333F33), Color(0xFF1B221B)),
-            )
-          ),
+          .clip(CircleShape)
+          .background(palette.limeAccent)
+          .border(1.5.dp, Color.White.copy(alpha = 0.72f), CircleShape)
+          .padding(3.5.dp),
       contentAlignment = Alignment.Center,
     ) {
       Image(
         painter = painterResource(id = R.drawable.ic_marmot_foreground),
         contentDescription = "打开土拨鼠 AI 助手",
         contentScale = ContentScale.Crop,
-        modifier = Modifier.fillMaxSize().padding(3.dp).clip(CircleShape),
+        modifier = Modifier.fillMaxSize().clip(CircleShape).background(Color(0xFF242C24)),
       )
 
-      // Tiny discreet AI spark badge on top-right rim
+      // Tiny discreet Cobalt AI spark badge on top-right rim
       Box(
         modifier =
           Modifier.align(Alignment.TopEnd)
-            .padding(2.dp)
             .size(16.dp)
             .clip(CircleShape)
             .background(palette.accentPrimary)
-            .border(1.dp, Color.White, CircleShape),
+            .border(1.2.dp, Color.White, CircleShape),
         contentAlignment = Alignment.Center,
       ) {
         Icon(
           imageVector = Icons.Rounded.AutoAwesome,
           contentDescription = null,
           tint = Color.White,
-          modifier = Modifier.size(10.dp),
+          modifier = Modifier.size(9.5.dp),
         )
       }
     }
