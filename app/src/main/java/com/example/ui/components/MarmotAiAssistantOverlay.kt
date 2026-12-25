@@ -756,6 +756,16 @@ private fun AiMessageBubble(
       }
     }
 
+    val prefersWideBubble =
+      remember(isUser, message.text) {
+        !isUser && (
+          message.text.length > 28 ||
+            message.text.contains('\n') ||
+            message.text.contains("```") ||
+            message.text.contains('|')
+          )
+      }
+
     Surface(
       color =
         when {
@@ -776,19 +786,28 @@ private fun AiMessageBubble(
           message.isError -> BorderStroke(1.dp, palette.accentDanger.copy(alpha = 0.4f))
           else -> BorderStroke(1.dp, palette.lcdDivider)
         },
-      modifier = Modifier.widthIn(max = 310.dp),
+      modifier =
+        when {
+          isUser -> Modifier.widthIn(max = 300.dp)
+          prefersWideBubble -> Modifier.fillMaxWidth(0.95f).widthIn(max = 440.dp)
+          else -> Modifier.widthIn(max = 300.dp)
+        },
     ) {
-      Text(
-        text = message.text,
-        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
-        color =
-          when {
-            isUser -> Color.White
-            message.isError -> palette.accentDanger
-            else -> palette.lcdTextPrimary
-          },
-        modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
-      )
+      if (isUser) {
+        Text(
+          text = message.text,
+          style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
+          color = Color.White,
+          modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
+        )
+      } else {
+        MarmotMarkdownText(
+          markdown = message.text,
+          baseColor = if (message.isError) palette.accentDanger else palette.lcdTextPrimary,
+          expandWidth = prefersWideBubble,
+          modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
+        )
+      }
     }
 
     if (!isUser && message.pendingActions.isNotEmpty()) {
