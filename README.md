@@ -30,7 +30,8 @@
 
 - **极简无干扰主页**：去掉了多余的底部导航栏与重复的时间/电量显示，设置按钮收纳于右上角；Bento 网格卡片直达 8 大工具模块。
 - **长按编辑个人标语**：主界面顶部的欢迎语/标语支持**长按**就地变为可编辑输入框，输入完成后点击页面任意其他位置即可自动保存。
-- **多款机身材质皮肤**：支持在「机身设置」中切换**经典纯白**、**经典阳极银**、**暖沙钛金**与**深空黑铝制**外观，并可自定义按键音效、触觉震动反馈与 `A4` 基准音高（`432–446 Hz`）。
+- **土拨鼠特工 AI 浮标助手**：右下角常驻可爱的土拨鼠特工入口，点击后整屏毛玻璃化并弹出可关闭的聊天浮窗；支持直接调起或操作内置工具（如点亮弹幕、摇骰子、控制节拍器、查询爱车保养与人生进度）。
+- **多款机身材质与安全密钥库**：支持在「机身设置」中切换**经典纯白**、**经典阳极银**、**暖沙钛金**与**深空黑铝制**外观，调节按键音效、震动与 `A4` 基准音高，并支持安全加密配置自己的 AI API Key（`Android Keystore AES-256-GCM` 硬件级加密，已排除系统云备份）。
 
 ### 功能全览
 
@@ -149,7 +150,8 @@ For a ready-to-use version without building from source:
 
 - **Decluttered Bento Home**: Streamlined navigation with no redundant bottom bar or simulated status-bar clock/battery; device settings live cleanly in the top-right header.
 - **Long-Press Editable Home Motto**: Long-press the greeting card on the home screen to edit it inline, then tap anywhere else to save automatically across sessions.
-- **Chassis Finishes & Hardware Feedback**: Switch between White, Silver, Titanium Sand, and Graphite themes, toggle click audio and haptics, and calibrate the `A4` tuning reference (`432–446 Hz`).
+- **Marmot Agent AI Overlay**: A floating Marmot mascot in the bottom-right corner blurs the backdrop with frosted glass and opens a dismissible AI chat window capable of calling Marmot Kit tools directly (LED marquee, dice roller, metronome, timers, life progress, and car care insights).
+- **Chassis Finishes & Encrypted AI Key Vault**: Switch between White, Silver, Titanium Sand, and Graphite themes, customize haptics/`A4` pitch, and securely store your own Gemini or HTTPS OpenAI-compatible API key encrypted locally via `Android Keystore AES-256-GCM` (excluded from cloud backups).
 
 ### Features
 

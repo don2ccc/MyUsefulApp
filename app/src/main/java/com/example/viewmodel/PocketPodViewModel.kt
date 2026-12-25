@@ -4,6 +4,12 @@ import android.app.Application
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.ai.AiChatMessage
+import com.example.ai.AiChatRole
+import com.example.ai.AiChatUiState
+import com.example.ai.AiProviderType
+import com.example.ai.MarmotAiClient
+import com.example.ai.SecureAiKeyVault
 import com.example.audio.MusicTheory
 import com.example.audio.PitchDetector
 import com.example.audio.PitchReading
@@ -29,6 +35,7 @@ import com.example.social.LedMarqueeConfig
 import com.example.social.SocialPartyMath
 import com.example.ui.theme.ShellFinish
 import com.example.widget.LifeProgressWidgetProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -235,6 +242,8 @@ data class PodMainUiState(
 class PocketPodViewModel(application: Application) : AndroidViewModel(application) {
   private val prefsRepo = PodPreferencesRepository(application)
   private val carCareRepo = CarCareRepository(CarCareDatabase.getInstance(application).carCareDao())
+  private val aiKeyVault = SecureAiKeyVault(application)
+  private val aiClient = MarmotAiClient()
   private val audioEngine = PodAudioEngine()
   private val pitchDetector = PitchDetector()
   val outdoorManager = OutdoorTelemetryManager(application)
@@ -253,6 +262,9 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
   private val _uiState = MutableStateFlow(PodMainUiState())
   val uiState: StateFlow<PodMainUiState> = _uiState.asStateFlow()
 
+  private val _aiState = MutableStateFlow(AiChatUiState(vault = aiKeyVault.readSnapshot()))
+  val aiState: StateFlow<AiChatUiState> = _aiState.asStateFlow()
+
   private var micJob: Job? = null
   private var metronomeJob: Job? = null
   private var workoutJob: Job? = null
@@ -260,6 +272,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
   private var healthJob: Job? = null
   private var magnetFeedbackJob: Job? = null
   private var diceRollJob: Job? = null
+  private var aiSendJob: Job? = null
   private var tapTimestamps = ArrayDeque<Long>()
 
   init {
@@ -1777,6 +1790,204 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
     }
   }
 
+  // --- Marmot AI Assistant & Key Vault ---
+
+  fun setAiOverlayOpen(open: Boolean) {
+    triggerFeedback()
+    _aiState.update {
+      it.copy(
+        isOverlayOpen = open,
+        vault = aiKeyVault.readSnapshot(),
+      )
+    }
+  }
+
+  fun clearAiChatHistory() {
+    triggerFeedback()
+    aiSendJob?.cancel()
+    _aiState.update {
+      it.copy(
+        isSending = false,
+        activeToolStatus = null,
+        messages = emptyList(),
+      )
+    }
+  }
+
+  fun saveAiConfig(
+    provider: AiProviderType,
+    modelId: String,
+    baseUrl: String,
+    newApiKeyOrNull: String?,
+  ) {
+    triggerFeedback()
+    val res = aiKeyVault.saveConfig(provider, modelId, baseUrl, newApiKeyOrNull)
+    res.fold(
+      onSuccess = { snapshot ->
+        _aiState.update {
+          it.copy(
+            vault = snapshot,
+            testStatusMessage =
+              if (snapshot.hasApiKey) "已使用 Android Keystore AES-256 加密保存（${snapshot.maskedKey}）"
+              else "已更新模型配置（尚未输入 API Key）",
+          )
+        }
+      },
+      onFailure = { err ->
+        _aiState.update {
+          it.copy(testStatusMessage = err.message ?: "保存失败，请检查输入格式")
+        }
+      },
+    )
+  }
+
+  fun clearAiApiKey() {
+    triggerFeedback()
+    val snapshot = aiKeyVault.clearApiKey()
+    _aiState.update {
+      it.copy(
+        vault = snapshot,
+        testStatusMessage = "已安全清除本地保存的 API Key",
+      )
+    }
+  }
+
+  fun testAiConnection() {
+    val snapshot = aiKeyVault.readSnapshot()
+    val rawKey = aiKeyVault.readRawApiKey()
+    if (rawKey.isNullOrBlank()) {
+      _aiState.update { it.copy(testStatusMessage = "请先保存有效的 API Key") }
+      return
+    }
+    triggerFeedback()
+    _aiState.update { it.copy(isTestingConnection = true, testStatusMessage = "正在通过 HTTPS 测试接口连通性…") }
+    viewModelScope.launch {
+      val result = aiClient.testConnection(snapshot, rawKey)
+      _aiState.update { st ->
+        st.copy(
+          isTestingConnection = false,
+          testStatusMessage =
+            result.fold(
+              onSuccess = { msg -> msg },
+              onFailure = { err -> err.message ?: "测试失败" },
+            ),
+        )
+      }
+    }
+  }
+
+  fun sendAiPrompt(prompt: String) {
+    val trimmed = prompt.trim()
+    if (trimmed.isEmpty() || _aiState.value.isSending) return
+    val rawKey = aiKeyVault.readRawApiKey()
+    val snapshot = aiKeyVault.readSnapshot()
+    if (rawKey.isNullOrBlank()) {
+      _aiState.update {
+        it.copy(
+          messages =
+            it.messages +
+              AiChatMessage(role = AiChatRole.USER, text = trimmed) +
+              AiChatMessage(
+                role = AiChatRole.ASSISTANT,
+                text = "尚未配置 API Key，请先点击右上角钥匙图标前往「机身设置」输入并加密保存你的密钥。",
+                isError = true,
+              ),
+        )
+      }
+      return
+    }
+
+    val historyBefore = _aiState.value.messages
+    val userMsg = AiChatMessage(role = AiChatRole.USER, text = trimmed)
+    _aiState.update {
+      it.copy(
+        isSending = true,
+        activeToolStatus = null,
+        messages = historyBefore + userMsg,
+      )
+    }
+
+    aiSendJob?.cancel()
+    aiSendJob =
+      viewModelScope.launch {
+        var shouldMinimize = false
+        try {
+          val reply =
+            aiClient.runConversationTurn(
+              snapshot = snapshot,
+              rawApiKey = rawKey,
+              history = historyBefore,
+              userPrompt = trimmed,
+              onToolStepStatus = { status ->
+                _aiState.update { it.copy(activeToolStatus = status) }
+              },
+              executeTool = { name, args ->
+                val result = PocketPodAiHandler.executeTool(this@PocketPodViewModel, name, args)
+                if (result.autoMinimizeOverlay) {
+                  shouldMinimize = true
+                }
+                result
+              },
+            ).getOrThrow()
+
+          _aiState.update {
+            it.copy(
+              isSending = false,
+              activeToolStatus = null,
+              isOverlayOpen = if (shouldMinimize) false else it.isOverlayOpen,
+              messages =
+                it.messages +
+                  AiChatMessage(
+                    role = AiChatRole.ASSISTANT,
+                    text = reply.text,
+                    toolActions = reply.executedBadges,
+                  ),
+            )
+          }
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          _aiState.update {
+            it.copy(
+              isSending = false,
+              activeToolStatus = null,
+              messages =
+                it.messages +
+                  AiChatMessage(
+                    role = AiChatRole.ASSISTANT,
+                    text = e.message ?: "请求失败，请检查网络连接或 API Key 配置",
+                    isError = true,
+                  ),
+            )
+          }
+        }
+      }
+  }
+
+  fun performImmediateAiDiceRoll(count: Int, stealthCovered: Boolean): List<Int> {
+    val safeCount = count.coerceIn(1, 2)
+    val rolled = SocialPartyMath.rollDice(safeCount)
+    if (settings.value.wheelClickSound) {
+      audioEngine.playDiceKnock(pitchShift = 1.1f)
+    }
+    _uiState.update { ui ->
+      val nextHistory = (listOf(rolled) + ui.socialParty.diceHistory).take(6)
+      ui.copy(
+        hapticPulseCounter = if (settings.value.hapticsEnabled) ui.hapticPulseCounter + 1 else ui.hapticPulseCounter,
+        socialParty =
+          ui.socialParty.copy(
+            diceCount = safeCount,
+            diceValues = rolled,
+            diceStealthCovered = stealthCovered,
+            isDiceHidden = stealthCovered,
+            isRollingDice = false,
+            diceHistory = nextHistory,
+          ),
+      )
+    }
+    return rolled
+  }
+
   private fun cycleSelectedSetting(dir: Int) {
     when (_uiState.value.settingsIndex) {
       0 -> {
@@ -1800,6 +2011,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
     healthJob?.cancel()
     magnetFeedbackJob?.cancel()
     diceRollJob?.cancel()
+    aiSendJob?.cancel()
     outdoorManager.stopLocationUpdates()
     outdoorManager.stopSensors()
     magnetManager.stopScanning()

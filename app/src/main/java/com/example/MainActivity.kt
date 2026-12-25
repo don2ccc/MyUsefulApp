@@ -1,15 +1,22 @@
 package com.example
 
 import android.content.Intent
+import android.graphics.RenderEffect
+import android.graphics.Shader
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -23,9 +30,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -33,8 +44,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.components.LcdBezelContainer
+import com.example.ui.components.MarmotAiFloatingButton
+import com.example.ui.components.MarmotAiGlassChatOverlay
 import com.example.ui.components.PodMainMenuScreen
 import com.example.ui.components.PodSettingsScreen
 import com.example.ui.screens.ArMeasureScreen
@@ -81,6 +93,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun PocketPodApp(viewModel: PocketPodViewModel) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+  val aiState by viewModel.aiState.collectAsStateWithLifecycle()
   val settings by viewModel.settings.collectAsStateWithLifecycle()
   val outdoorState by viewModel.outdoorState.collectAsStateWithLifecycle()
   val magnetState by viewModel.magnetState.collectAsStateWithLifecycle()
@@ -118,23 +131,41 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
   }
 
-  BackHandler(enabled = uiState.currentScreen != PodScreen.MAIN_MENU) {
+  BackHandler(enabled = uiState.currentScreen != PodScreen.MAIN_MENU && !aiState.isOverlayOpen) {
     viewModel.goToMainMenu()
   }
 
   PocketPodTheme(finish = settings.shellFinish) {
     val palette = LocalPodPalette.current
+    val density = LocalDensity.current
+    val targetBlurPx = with(density) { 20.dp.toPx() }
+    val animatedBlurPx by animateFloatAsState(
+      targetValue = if (aiState.isOverlayOpen) targetBlurPx else 0f,
+      animationSpec = tween(220),
+      label = "aiBackdropBlur",
+    )
 
-    // Outer metallic anodized chassis background filling 100% edge-to-edge
-    Box(
-      modifier =
-        Modifier.fillMaxSize()
-          .background(
-            Brush.verticalGradient(listOf(palette.shellTop, palette.shellBottom))
-          )
-          .windowInsetsPadding(WindowInsets.safeDrawing),
-    ) {
-      Column(modifier = Modifier.fillMaxSize()) {
+    // Outer root holding blurred app shell + crisp foreground Marmot FAB & frosted AI chat overlay
+    Box(modifier = Modifier.fillMaxSize()) {
+      Box(
+        modifier =
+          Modifier.fillMaxSize()
+            .graphicsLayer {
+              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && animatedBlurPx > 0.5f) {
+                renderEffect =
+                  RenderEffect.createBlurEffect(
+                    animatedBlurPx,
+                    animatedBlurPx,
+                    Shader.TileMode.CLAMP,
+                  ).asComposeRenderEffect()
+              }
+            }
+            .background(
+              Brush.verticalGradient(listOf(palette.shellTop, palette.shellBottom))
+            )
+            .windowInsetsPadding(WindowInsets.safeDrawing),
+      ) {
+        Column(modifier = Modifier.fillMaxSize()) {
         // Full-screen LCD Glass Container
         LcdBezelContainer(
           screenTitle = uiState.currentScreen.title,
@@ -289,15 +320,20 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
                 PodSettingsScreen(
                   selectedIndex = uiState.settingsIndex,
                   settings = settings,
+                  aiState = aiState,
                   onSelectIndex = viewModel::selectSettingsIndex,
                   onSetShellFinish = viewModel::setShellFinish,
                   onToggleClickSound = viewModel::toggleWheelClickSound,
                   onToggleHaptics = viewModel::toggleHaptics,
                   onAdjustA4 = viewModel::adjustA4Pitch,
+                  onSaveAiConfig = viewModel::saveAiConfig,
+                  onClearAiKey = viewModel::clearAiApiKey,
+                  onTestAiConnection = viewModel::testAiConnection,
                 )
             }
           }
         }
+      }
       }
 
       if (uiState.socialParty.isLedFullscreen) {
@@ -307,6 +343,38 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
           onExit = { viewModel.setLedFullscreen(false) },
         )
       }
+
+      // Bottom-Right Floating Cute Marmot AI Assistant Entry
+      AnimatedVisibility(
+        visible = !aiState.isOverlayOpen && !uiState.socialParty.isLedFullscreen,
+        enter = scaleIn(tween(180)) + fadeIn(tween(180)),
+        exit = scaleOut(tween(140)) + fadeOut(tween(140)),
+        modifier =
+          Modifier.align(Alignment.BottomEnd)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(end = 18.dp, bottom = 18.dp),
+      ) {
+        MarmotAiFloatingButton(
+          onClick = { viewModel.setAiOverlayOpen(true) },
+        )
+      }
+
+      // Foreground Frosted Glass Chat Dialog
+      MarmotAiGlassChatOverlay(
+        visible = aiState.isOverlayOpen,
+        aiState = aiState,
+        onClose = { viewModel.setAiOverlayOpen(false) },
+        onOpenSettings = {
+          viewModel.setAiOverlayOpen(false)
+          viewModel.openScreen(PodScreen.SETTINGS)
+        },
+        onSendMessage = viewModel::sendAiPrompt,
+        onClearHistory = viewModel::clearAiChatHistory,
+        onJumpToScreen = { targetScreen ->
+          viewModel.setAiOverlayOpen(false)
+          viewModel.openScreen(targetScreen)
+        },
+      )
     }
   }
 }

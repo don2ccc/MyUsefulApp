@@ -86,6 +86,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ai.AiChatUiState
+import com.example.ai.AiProviderType
 import com.example.data.PodSettingsState
 import com.example.life.LifeProgressMath
 import com.example.sensors.OutdoorTelemetryState
@@ -649,13 +651,19 @@ private fun BentoMenuCard(
 fun PodSettingsScreen(
   selectedIndex: Int,
   settings: PodSettingsState,
+  aiState: AiChatUiState,
   onSelectIndex: (Int) -> Unit,
   onSetShellFinish: (ShellFinish) -> Unit,
   onToggleClickSound: () -> Unit,
   onToggleHaptics: () -> Unit,
   onAdjustA4: (Int) -> Unit,
+  onSaveAiConfig: (AiProviderType, String, String, String?) -> Unit,
+  onClearAiKey: () -> Unit,
+  onTestAiConnection: () -> Unit,
 ) {
   val palette = LocalPodPalette.current
+  var showAiConfigDialog by remember { mutableStateOf(false) }
+
   Column(
     modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -757,6 +765,25 @@ fun PodSettingsScreen(
         }
       }
     }
+
+    // 4: AI Assistant & Encrypted Key Vault (Opens modal popup on tap)
+    AiSettingsEntryRow(
+      selected = selectedIndex == 4,
+      aiState = aiState,
+      onClick = {
+        showAiConfigDialog = true
+      },
+    )
+  }
+
+  if (showAiConfigDialog) {
+    AiConfigDialog(
+      aiState = aiState,
+      onDismiss = { showAiConfigDialog = false },
+      onSaveAiConfig = onSaveAiConfig,
+      onClearApiKey = onClearAiKey,
+      onTestConnection = onTestAiConnection,
+    )
   }
 }
 
