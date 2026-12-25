@@ -27,7 +27,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -75,6 +75,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -168,6 +169,13 @@ fun MarmotAiGlassChatOverlay(
   onJumpToScreen: (PodScreen) -> Unit,
 ) {
   val palette = LocalPodPalette.current
+  val density = LocalDensity.current
+  val isImeVisible = WindowInsets.ime.getBottom(density) > 0
+  val cardHeightFraction by animateFloatAsState(
+    targetValue = if (isImeVisible) 0.98f else 0.80f,
+    animationSpec = tween(180),
+    label = "aiChatCardHeight",
+  )
   BackHandler(enabled = visible) { onClose() }
 
   AnimatedVisibility(
@@ -187,10 +195,10 @@ fun MarmotAiGlassChatOverlay(
             indication = null,
             onClick = onClose,
           )
+          // WindowInsets.safeDrawing already includes WindowInsets.ime; do not stack .imePadding().
           .windowInsetsPadding(WindowInsets.safeDrawing)
-          .imePadding()
-          .padding(horizontal = 14.dp, vertical = 16.dp),
-      contentAlignment = Alignment.Center,
+          .padding(horizontal = 14.dp, vertical = if (isImeVisible) 8.dp else 16.dp),
+      contentAlignment = if (isImeVisible) Alignment.BottomCenter else Alignment.Center,
     ) {
       val cardColor =
         if (palette.isDarkLcd) Color(0xEB141821)
@@ -207,7 +215,7 @@ fun MarmotAiGlassChatOverlay(
         modifier =
           Modifier.fillMaxWidth()
             .widthIn(max = 520.dp)
-            .fillMaxHeight(0.80f)
+            .fillMaxHeight(cardHeightFraction)
             .clickable(
               interactionSource = remember { MutableInteractionSource() },
               indication = null,
