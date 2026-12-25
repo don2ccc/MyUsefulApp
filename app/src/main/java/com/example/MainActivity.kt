@@ -297,6 +297,7 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
                   onSelectVehicle = viewModel::selectCarVehicle,
                   onSaveVehicle = viewModel::saveCarVehicle,
                   onUpdateOdometer = viewModel::updateCarOdometer,
+                  onUpdateVehiclePhoto = viewModel::updateCarPhoto,
                   onDeleteVehicle = viewModel::deleteCarVehicle,
                   onSaveLog = viewModel::saveCarMaintenanceLog,
                   onDeleteLog = viewModel::deleteCarMaintenanceLog,

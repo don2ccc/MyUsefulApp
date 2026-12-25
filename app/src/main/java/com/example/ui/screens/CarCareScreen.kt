@@ -1,11 +1,17 @@
 package com.example.ui.screens
 
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,24 +30,29 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LocalGasStation
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,12 +62,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,8 +82,13 @@ import com.example.data.CarCareAdvisor
 import com.example.data.CarDueAssessment
 import com.example.data.CarDueSeverity
 import com.example.data.CarMaintenanceLogEntity
+import com.example.data.CarPhotoStorage
 import com.example.data.CarServiceCategory
 import com.example.data.VehicleEntity
+import com.example.ui.components.RecessedInstrumentWell
+import com.example.ui.components.TactileButton
+import com.example.ui.components.TactileCard
+import com.example.ui.components.TactileIconBadge
 import com.example.ui.theme.LocalPodPalette
 import com.example.ui.theme.TabularDisplayStyle
 import com.example.ui.theme.TabularMediumStyle
@@ -86,6 +107,7 @@ fun CarCareScreen(
   onSelectVehicle: (Long) -> Unit,
   onSaveVehicle: (id: Long, name: String, plateNumber: String, modelYear: String, odometerKm: Int, specsNote: String) -> Unit,
   onUpdateOdometer: (vehicleId: Long, odometerKm: Int) -> Unit,
+  onUpdateVehiclePhoto: (vehicleId: Long, uri: Uri?) -> Unit,
   onDeleteVehicle: (Long) -> Unit,
   onSaveLog: (CarMaintenanceLogEntity) -> Unit,
   onDeleteLog: (Long) -> Unit,
@@ -144,6 +166,13 @@ fun CarCareScreen(
     modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp),
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
+    // Hero Vehicle Photo Showcase (Zero-permission Android Photo Picker)
+    VehicleHeroPhotoBanner(
+      vehicle = selectedVehicle,
+      onUpdatePhoto = { uri -> onUpdateVehiclePhoto(selectedVehicle.id, uri) },
+      onRemovePhoto = { onUpdateVehiclePhoto(selectedVehicle.id, null) },
+    )
+
     // Vehicle Selector + Quick Add Log CTA
     Row(
       modifier = Modifier.fillMaxWidth(),
@@ -303,6 +332,347 @@ fun CarCareScreen(
             logs = vehicleLogs,
             onEditVehicle = { editingVehicle = selectedVehicle },
           )
+      }
+    }
+  }
+}
+
+@Composable
+private fun VehicleHeroPhotoBanner(
+  vehicle: VehicleEntity,
+  onUpdatePhoto: (Uri) -> Unit,
+  onRemovePhoto: () -> Unit,
+) {
+  val palette = LocalPodPalette.current
+  val numberFormat = remember { NumberFormat.getIntegerInstance(Locale.US) }
+  val latestOnUpdatePhoto by rememberUpdatedState(onUpdatePhoto)
+  var showRemoveConfirm by remember(vehicle.id) { mutableStateOf(false) }
+
+  val photoPickerLauncher =
+    rememberLauncherForActivityResult(
+      contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri: Uri? ->
+      if (uri != null) {
+        latestOnUpdatePhoto(uri)
+      }
+    }
+
+  val openPhotoPicker = {
+    photoPickerLauncher.launch(
+      PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+    )
+  }
+
+  val loadedBitmap by
+    produceState<Bitmap?>(initialValue = null, key1 = vehicle.photoPath) {
+      value = CarPhotoStorage.decodeVehicleBitmap(vehicle.photoPath)
+    }
+
+  val imageBitmap = remember(loadedBitmap) { loadedBitmap?.asImageBitmap() }
+
+  if (showRemoveConfirm) {
+    AlertDialog(
+      onDismissRequest = { showRemoveConfirm = false },
+      containerColor = palette.lcdSurface,
+      title = {
+        Text(
+          text = "移除爱车照片？",
+          color = palette.lcdTextPrimary,
+          fontWeight = FontWeight.Bold,
+        )
+      },
+      text = {
+        Text(
+          text = "仅删除本机保存的展示图副本，不会影响手机相册中的原图。",
+          color = palette.lcdTextSecondary,
+          style = MaterialTheme.typography.bodySmall,
+        )
+      },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            showRemoveConfirm = false
+            onRemovePhoto()
+          },
+          modifier = Modifier.testTag("confirm_remove_car_photo_button"),
+        ) {
+          Text("移除", color = palette.accentDanger, fontWeight = FontWeight.Bold)
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { showRemoveConfirm = false }) {
+          Text("取消", color = palette.lcdTextSecondary)
+        }
+      },
+    )
+  }
+
+  TactileCard(
+    shape = RoundedCornerShape(20.dp),
+    faceColor = palette.lcdSurface,
+    lipColor = palette.lipNeutral,
+    borderColor = palette.lcdDivider,
+    lipHeight = 3.dp,
+    onClick = if (imageBitmap == null) openPhotoPicker else null,
+    modifier = Modifier.fillMaxWidth().testTag("car_hero_photo_card"),
+  ) {
+    if (imageBitmap != null) {
+      Box(
+        modifier = Modifier.fillMaxWidth().height(162.dp),
+      ) {
+        Image(
+          bitmap = imageBitmap,
+          contentDescription = "${vehicle.name}的展示照片",
+          contentScale = ContentScale.Crop,
+          modifier = Modifier.fillMaxSize(),
+        )
+
+        // Subtle dark gradient scrim for readable foreground text and badges
+        Box(
+          modifier =
+            Modifier.fillMaxSize()
+              .background(
+                Brush.verticalGradient(
+                  colors =
+                    listOf(
+                      Color.Black.copy(alpha = 0.22f),
+                      Color.Transparent,
+                      Color.Black.copy(alpha = 0.78f),
+                    ),
+                ),
+              ),
+        )
+
+        // Top-right photo actions with 48dp accessible touch targets
+        Row(
+          modifier = Modifier.align(Alignment.TopEnd).padding(horizontal = 6.dp, vertical = 4.dp),
+          horizontalArrangement = Arrangement.spacedBy(2.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier =
+              Modifier.height(48.dp)
+                .clickable(onClick = openPhotoPicker)
+                .padding(horizontal = 2.dp)
+                .testTag("car_pick_photo_button"),
+          ) {
+            Row(
+              modifier =
+                Modifier.clip(RoundedCornerShape(999.dp))
+                  .background(Color(0xFF0E1219).copy(alpha = 0.68f))
+                  .border(1.dp, Color.White.copy(alpha = 0.26f), RoundedCornerShape(999.dp))
+                  .padding(horizontal = 11.dp, vertical = 6.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.PhotoCamera,
+                contentDescription = "更换爱车照片",
+                tint = Color.White,
+                modifier = Modifier.size(14.dp),
+              )
+              Text(
+                text = "更换",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+              )
+            }
+          }
+
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier =
+              Modifier.size(48.dp)
+                .clickable { showRemoveConfirm = true }
+                .testTag("car_remove_photo_button"),
+          ) {
+            Box(
+              contentAlignment = Alignment.Center,
+              modifier =
+                Modifier.size(30.dp)
+                  .clip(CircleShape)
+                  .background(Color(0xFF0E1219).copy(alpha = 0.68f))
+                  .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.DeleteOutline,
+                contentDescription = "移除爱车照片",
+                tint = Color.White,
+                modifier = Modifier.size(16.dp),
+              )
+            }
+          }
+        }
+
+        // Bottom vehicle identity & odometer readout
+        Row(
+          modifier =
+            Modifier.align(Alignment.BottomStart)
+              .fillMaxWidth()
+              .padding(horizontal = 14.dp, vertical = 12.dp),
+          verticalAlignment = Alignment.Bottom,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Column(
+            modifier = Modifier.weight(1f).padding(end = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            Text(
+              text = vehicle.name,
+              fontSize = 17.sp,
+              fontWeight = FontWeight.Bold,
+              color = Color.White,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+            if (vehicle.plateNumber.isNotBlank() || vehicle.modelYear.isNotBlank()) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+              ) {
+                if (vehicle.plateNumber.isNotBlank()) {
+                  Box(
+                    modifier =
+                      Modifier.clip(RoundedCornerShape(6.dp))
+                        .background(palette.limeAccent)
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                  ) {
+                    Text(
+                      text = vehicle.plateNumber,
+                      fontSize = 10.5.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = palette.limeOnColor,
+                      maxLines = 1,
+                    )
+                  }
+                }
+                if (vehicle.modelYear.isNotBlank()) {
+                  Text(
+                    text = vehicle.modelYear,
+                    fontSize = 11.sp,
+                    color = Color.White.copy(alpha = 0.85f),
+                    maxLines = 1,
+                  )
+                }
+              }
+            }
+          }
+
+          Box(
+            modifier =
+              Modifier.clip(RoundedCornerShape(10.dp))
+                .background(Color(0xFF0E1219).copy(alpha = 0.62f))
+                .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(10.dp))
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+          ) {
+            Text(
+              text = "${numberFormat.format(vehicle.currentOdometerKm)} km",
+              style = TabularSmallStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
+              color = Color.White,
+            )
+          }
+        }
+      }
+    } else {
+      // Empty showcase state in tactile metallic gray + Acid Mint + Electric Cobalt
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Row(
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Text(
+              text = vehicle.name,
+              fontSize = 16.sp,
+              fontWeight = FontWeight.Bold,
+              color = palette.lcdTextPrimary,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+            if (vehicle.plateNumber.isNotBlank()) {
+              Box(
+                modifier =
+                  Modifier.clip(RoundedCornerShape(6.dp))
+                    .background(palette.limeAccent)
+                    .border(1.dp, palette.limeLip.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+              ) {
+                Text(
+                  text = vehicle.plateNumber,
+                  fontSize = 10.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = palette.limeOnColor,
+                  maxLines = 1,
+                )
+              }
+            }
+          }
+          Text(
+            text = "${numberFormat.format(vehicle.currentOdometerKm)} km",
+            style = TabularSmallStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+            color = palette.lcdTextSecondary,
+          )
+        }
+
+        RecessedInstrumentWell(
+          cornerRadius = 14.dp,
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            TactileIconBadge(
+              icon = Icons.Rounded.AddPhotoAlternate,
+              faceColor = palette.secondaryContainer,
+              lipColor = palette.secondaryLip,
+              iconTint = palette.accentPositive,
+              size = 44.dp,
+              cornerRadius = 13.dp,
+              iconSize = 22.dp,
+            )
+            Column(
+              modifier = Modifier.weight(1f),
+              verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+              Text(
+                text = "添加爱车照片",
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = palette.lcdTextPrimary,
+              )
+              Text(
+                text = "从相册选择 · 仅保存在本机",
+                fontSize = 11.sp,
+                color = palette.lcdTextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+            TactileButton(
+              label = "选照片",
+              onClick = openPhotoPicker,
+              faceColor = palette.accentPrimary,
+              lipColor = palette.primaryLip,
+              contentColor = Color.White,
+              height = 48.dp,
+              cornerRadius = 12.dp,
+              lipHeight = 3.dp,
+              modifier = Modifier.width(88.dp).testTag("car_pick_photo_button"),
+            )
+          }
+        }
       }
     }
   }

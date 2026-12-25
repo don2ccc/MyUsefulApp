@@ -1,6 +1,7 @@
 package com.example.viewmodel
 
 import android.app.Application
+import android.net.Uri
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -20,6 +21,7 @@ import com.example.audio.TimerCue
 import com.example.data.CarCareDatabase
 import com.example.data.CarCareRepository
 import com.example.data.CarMaintenanceLogEntity
+import com.example.data.CarPhotoStorage
 import com.example.data.LifeProgressConfig
 import com.example.data.LocationWaypointRecord
 import com.example.data.PodPreferencesRepository
@@ -1566,6 +1568,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
         modelYear = modelYear.trim(),
         currentOdometerKm = odometerKm.coerceAtLeast(0),
         specsNote = specsNote.trim(),
+        photoPath = existing?.photoPath,
         createdAtMillis = existing?.createdAtMillis ?: System.currentTimeMillis(),
       )
     viewModelScope.launch {
@@ -1581,10 +1584,36 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
     }
   }
 
+  fun updateCarPhoto(vehicleId: Long, sourceUri: Uri?) {
+    val existingPhotoPath = _uiState.value.carCare.vehicles.firstOrNull { it.id == vehicleId }?.photoPath
+    val appContext = getApplication<Application>()
+    triggerFeedback()
+    viewModelScope.launch {
+      if (sourceUri == null) {
+        carCareRepo.updateVehiclePhoto(vehicleId, null)
+        CarPhotoStorage.deleteVehiclePhotoFile(appContext, existingPhotoPath)
+      } else {
+        val savedPath =
+          CarPhotoStorage.saveVehiclePhoto(
+            context = appContext,
+            vehicleId = vehicleId,
+            sourceUri = sourceUri,
+            oldPhotoPath = existingPhotoPath,
+          )
+        if (savedPath != null) {
+          carCareRepo.updateVehiclePhoto(vehicleId, savedPath)
+        }
+      }
+    }
+  }
+
   fun deleteCarVehicle(vehicleId: Long) {
+    val existingPhotoPath = _uiState.value.carCare.vehicles.firstOrNull { it.id == vehicleId }?.photoPath
+    val appContext = getApplication<Application>()
     triggerFeedback()
     viewModelScope.launch {
       carCareRepo.deleteVehicle(vehicleId)
+      CarPhotoStorage.deleteVehiclePhotoFile(appContext, existingPhotoPath)
     }
   }
 

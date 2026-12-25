@@ -78,6 +78,7 @@ data class VehicleEntity(
   val modelYear: String = "",
   val currentOdometerKm: Int = 0,
   val specsNote: String = "",
+  val photoPath: String? = null,
   val createdAtMillis: Long = System.currentTimeMillis(),
 )
 

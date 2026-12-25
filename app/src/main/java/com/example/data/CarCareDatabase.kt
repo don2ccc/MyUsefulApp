@@ -9,6 +9,8 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Update
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -28,6 +30,9 @@ interface CarCareDao {
   @Query("UPDATE car_vehicles SET currentOdometerKm = :odometerKm WHERE id = :vehicleId")
   suspend fun updateVehicleOdometer(vehicleId: Long, odometerKm: Int)
 
+  @Query("UPDATE car_vehicles SET photoPath = :photoPath WHERE id = :vehicleId")
+  suspend fun updateVehiclePhoto(vehicleId: Long, photoPath: String?)
+
   @Query("DELETE FROM car_vehicles WHERE id = :vehicleId")
   suspend fun deleteVehicleById(vehicleId: Long)
 
@@ -40,7 +45,7 @@ interface CarCareDao {
 
 @Database(
   entities = [VehicleEntity::class, CarMaintenanceLogEntity::class],
-  version = 1,
+  version = 2,
   exportSchema = false,
 )
 abstract class CarCareDatabase : RoomDatabase() {
@@ -50,13 +55,20 @@ abstract class CarCareDatabase : RoomDatabase() {
     @Volatile
     private var INSTANCE: CarCareDatabase? = null
 
+    private val MIGRATION_1_2 =
+      object : Migration(1, 2) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL("ALTER TABLE car_vehicles ADD COLUMN photoPath TEXT")
+        }
+      }
+
     fun getInstance(context: Context): CarCareDatabase =
       INSTANCE ?: synchronized(this) {
         INSTANCE ?: Room.databaseBuilder(
           context.applicationContext,
           CarCareDatabase::class.java,
           "pocketpod_car_care.db",
-        ).build().also { INSTANCE = it }
+        ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
       }
   }
 }
@@ -76,6 +88,10 @@ class CarCareRepository(private val dao: CarCareDao) {
 
   suspend fun updateVehicleOdometer(vehicleId: Long, odometerKm: Int) {
     dao.updateVehicleOdometer(vehicleId, odometerKm.coerceAtLeast(0))
+  }
+
+  suspend fun updateVehiclePhoto(vehicleId: Long, photoPath: String?) {
+    dao.updateVehiclePhoto(vehicleId, photoPath)
   }
 
   suspend fun deleteVehicle(vehicleId: Long) {
