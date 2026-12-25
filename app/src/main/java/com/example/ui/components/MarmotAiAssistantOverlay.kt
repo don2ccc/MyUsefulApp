@@ -50,7 +50,9 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -87,6 +89,7 @@ import com.example.R
 import com.example.ai.AiChatMessage
 import com.example.ai.AiChatRole
 import com.example.ai.AiChatUiState
+import com.example.ai.AiDraftPayload
 import com.example.ai.AiToolActionBadge
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.LocalPodPalette
@@ -94,6 +97,7 @@ import com.example.viewmodel.PodScreen
 
 private val STARTER_PROMPTS =
   listOf(
+    "今天保养汽车换了机油，花了 700 元",
     "帮我点亮接机弹幕：在这里等你",
     "帮我摇两颗纯随机骰子",
     "我今年和人生各过了多少？",
@@ -167,6 +171,9 @@ fun MarmotAiGlassChatOverlay(
   onSendMessage: (String) -> Unit,
   onClearHistory: () -> Unit,
   onJumpToScreen: (PodScreen) -> Unit,
+  onConfirmDraft: (messageId: String, actionId: String, overridePayload: AiDraftPayload?) -> Unit,
+  onCancelDraft: (messageId: String, actionId: String) -> Unit,
+  onUpdateDraft: (messageId: String, actionId: String, updatedPayload: AiDraftPayload) -> Unit,
 ) {
   val palette = LocalPodPalette.current
   val density = LocalDensity.current
@@ -389,6 +396,9 @@ fun MarmotAiGlassChatOverlay(
                 AiMessageBubble(
                   message = msg,
                   onToolChipClick = onJumpToScreen,
+                  onConfirmDraft = { actionId, override -> onConfirmDraft(msg.id, actionId, override) },
+                  onCancelDraft = { actionId -> onCancelDraft(msg.id, actionId) },
+                  onUpdateDraft = { actionId, updated -> onUpdateDraft(msg.id, actionId, updated) },
                 )
               }
             }
@@ -417,8 +427,39 @@ fun MarmotAiGlassChatOverlay(
 
           HorizontalDivider(color = palette.lcdDivider.copy(alpha = 0.7f))
 
-          // Bottom Input Bar
+          // Bottom Input Bar with Voice-to-Text
           var inputDraft by remember { mutableStateOf("") }
+          var dictationPrefix by remember { mutableStateOf("") }
+          val speechController =
+            rememberSpeechToTextController(
+              onPartialResult = { partial ->
+                inputDraft = mergeSpeechDraft(dictationPrefix, partial)
+              },
+              onFinalResult = { spoken ->
+                inputDraft = mergeSpeechDraft(dictationPrefix, spoken)
+                dictationPrefix = ""
+              },
+            )
+
+          LaunchedEffect(visible) {
+            if (!visible) {
+              speechController.stop()
+            }
+          }
+
+          AnimatedVisibility(
+            visible = speechController.isListening || speechController.statusMessage != null,
+          ) {
+            VoiceStatusStrip(
+              isListening = speechController.isListening,
+              rmsLevel = speechController.rmsLevel,
+              statusMessage = speechController.statusMessage,
+              isError = speechController.isError,
+              onStopListening = { speechController.toggle() },
+              onDismiss = { speechController.dismissStatus() },
+            )
+          }
+
           Row(
             modifier =
               Modifier.fillMaxWidth()
@@ -430,23 +471,78 @@ fun MarmotAiGlassChatOverlay(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
+            val micPulseScale by animateFloatAsState(
+              targetValue =
+                if (speechController.isListening) 1f + (speechController.rmsLevel * 0.22f) else 1f,
+              animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+              label = "micPulse",
+            )
+
             OutlinedTextField(
               value = inputDraft,
-              onValueChange = { if (it.length <= 500) inputDraft = it },
+              onValueChange = {
+                if (speechController.isListening) speechController.stop()
+                if (it.length <= 500) inputDraft = it
+              },
               placeholder = {
                 Text(
-                  text = if (aiState.vault.hasApiKey) "说点什么，或让我帮你启动工具…" else "请先在设置页配置 API Key",
+                  text =
+                    when {
+                      speechController.isListening -> "请开始说话…"
+                      aiState.vault.hasApiKey -> "说点什么，或点右侧语音输入…"
+                      else -> "请先在设置页配置 API Key"
+                    },
                   fontSize = 13.sp,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
                 )
+              },
+              trailingIcon = {
+                IconButton(
+                  onClick = {
+                    if (!speechController.isListening) {
+                      dictationPrefix = inputDraft
+                    }
+                    speechController.toggle()
+                  },
+                  modifier = Modifier.testTag("ai_chat_mic_button"),
+                ) {
+                  Box(
+                    contentAlignment = Alignment.Center,
+                    modifier =
+                      Modifier.size((32f * micPulseScale).dp)
+                        .clip(CircleShape)
+                        .background(
+                          if (speechController.isListening) {
+                            palette.accentDanger.copy(alpha = 0.16f)
+                          } else {
+                            Color.Transparent
+                          }
+                        ),
+                  ) {
+                    Icon(
+                      imageVector =
+                        if (speechController.isListening) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                      contentDescription =
+                        if (speechController.isListening) "停止语音输入" else "开始语音输入",
+                      tint =
+                        if (speechController.isListening) palette.accentDanger
+                        else palette.accentPrimary,
+                      modifier = Modifier.size(21.dp),
+                    )
+                  }
+                }
               },
               maxLines = 3,
               keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
               keyboardActions =
                 KeyboardActions(
                   onSend = {
+                    if (speechController.isListening) speechController.stop()
                     val trimmed = inputDraft.trim()
                     if (trimmed.isNotEmpty() && !aiState.isSending) {
                       inputDraft = ""
+                      dictationPrefix = ""
                       onSendMessage(trimmed)
                     }
                   }
@@ -464,9 +560,11 @@ fun MarmotAiGlassChatOverlay(
 
             Surface(
               onClick = {
+                if (speechController.isListening) speechController.stop()
                 val trimmed = inputDraft.trim()
                 if (trimmed.isNotEmpty() && !aiState.isSending) {
                   inputDraft = ""
+                  dictationPrefix = ""
                   onSendMessage(trimmed)
                 }
               },
@@ -488,6 +586,101 @@ fun MarmotAiGlassChatOverlay(
             }
           }
         }
+      }
+    }
+  }
+}
+
+@Composable
+private fun VoiceStatusStrip(
+  isListening: Boolean,
+  rmsLevel: Float,
+  statusMessage: String?,
+  isError: Boolean,
+  onStopListening: () -> Unit,
+  onDismiss: () -> Unit,
+) {
+  val palette = LocalPodPalette.current
+  val tintColor = if (isListening) palette.accentPrimary else if (isError) palette.accentWarning else palette.accentSecondary
+
+  Row(
+    modifier =
+      Modifier.fillMaxWidth()
+        .background(tintColor.copy(alpha = 0.10f))
+        .padding(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    if (isListening) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        modifier = Modifier.height(18.dp),
+      ) {
+        val barFactors = listOf(0.55f, 1.0f, 0.7f)
+        barFactors.forEachIndexed { idx, factor ->
+          val animatedHeight by animateFloatAsState(
+            targetValue = 5f + (rmsLevel * 12f * factor) + (if (idx == 1) 2f else 0f),
+            animationSpec = spring(stiffness = Spring.StiffnessMedium),
+            label = "voiceBar$idx",
+          )
+          Box(
+            modifier =
+              Modifier.width(3.dp)
+                .height(animatedHeight.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(palette.accentDanger)
+          )
+        }
+      }
+      Text(
+        text = "正在聆听… 说话会自动转为文字",
+        style = MaterialTheme.typography.labelMedium,
+        color = palette.lcdTextPrimary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f),
+      )
+      Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+          Modifier.height(48.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(onClick = onStopListening)
+            .padding(horizontal = 4.dp)
+            .testTag("ai_chat_voice_done_button"),
+      ) {
+        Surface(
+          shape = RoundedCornerShape(999.dp),
+          color = palette.accentDanger.copy(alpha = 0.16f),
+        ) {
+          Text(
+            text = "完成",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            color = palette.accentDanger,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+          )
+        }
+      }
+    } else if (!statusMessage.isNullOrBlank()) {
+      Text(
+        text = statusMessage,
+        style = MaterialTheme.typography.labelSmall,
+        color = palette.lcdTextSecondary,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f).padding(vertical = 6.dp),
+      )
+      IconButton(
+        onClick = onDismiss,
+        modifier = Modifier.testTag("ai_chat_voice_status_close"),
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.Close,
+          contentDescription = "关闭提示",
+          tint = palette.lcdTextSecondary,
+          modifier = Modifier.size(16.dp),
+        )
       }
     }
   }
@@ -545,6 +738,9 @@ private fun NoKeyOnboardingCard(onOpenSettings: () -> Unit) {
 private fun AiMessageBubble(
   message: AiChatMessage,
   onToolChipClick: (PodScreen) -> Unit,
+  onConfirmDraft: (actionId: String, overridePayload: AiDraftPayload?) -> Unit,
+  onCancelDraft: (actionId: String) -> Unit,
+  onUpdateDraft: (actionId: String, updatedPayload: AiDraftPayload) -> Unit,
 ) {
   val palette = LocalPodPalette.current
   val isUser = message.role == AiChatRole.USER
@@ -552,7 +748,7 @@ private fun AiMessageBubble(
   Column(
     modifier = Modifier.fillMaxWidth(),
     horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
-    verticalArrangement = Arrangement.spacedBy(6.dp),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     if (!isUser && message.toolActions.isNotEmpty()) {
       LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -595,6 +791,19 @@ private fun AiMessageBubble(
           },
         modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
       )
+    }
+
+    if (!isUser && message.pendingActions.isNotEmpty()) {
+      message.pendingActions.forEach { action ->
+        AiDraftReviewCard(
+          action = action,
+          onConfirm = { onConfirmDraft(action.id, null) },
+          onCancel = { onCancelDraft(action.id) },
+          onUpdateAndConfirm = { updated -> onConfirmDraft(action.id, updated) },
+          onUpdateOnly = { updated -> onUpdateDraft(action.id, updated) },
+          onJumpToScreen = onToolChipClick,
+        )
+      }
     }
   }
 }

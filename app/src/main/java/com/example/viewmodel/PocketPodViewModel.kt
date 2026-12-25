@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.ai.AiChatMessage
 import com.example.ai.AiChatRole
 import com.example.ai.AiChatUiState
+import com.example.ai.AiDraftPayload
+import com.example.ai.AiDraftStatus
 import com.example.ai.AiProviderType
 import com.example.ai.MarmotAiClient
 import com.example.ai.SecureAiKeyVault
@@ -933,6 +935,13 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
     }
   }
 
+  fun saveLocationWaypointRecord(waypoint: LocationWaypointRecord) {
+    triggerFeedback()
+    viewModelScope.launch {
+      prefsRepo.saveLocationWaypoint(waypoint, _uiState.value.locationWaypoints)
+    }
+  }
+
   fun deleteLocationWaypoint(waypointId: String) {
     triggerFeedback()
     viewModelScope.launch {
@@ -1162,6 +1171,25 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
         isCustom = true,
       )
     _uiState.update { it.copy(workout = it.workout.copy(currentPlanName = planName)) }
+    viewModelScope.launch {
+      prefsRepo.saveCustomWorkoutPlan(plan, _uiState.value.workout.customPlans)
+    }
+  }
+
+  fun saveWorkoutPlanPreset(name: String, workSeconds: Int, restSeconds: Int, totalRounds: Int) {
+    triggerFeedback()
+    val w = workSeconds.coerceIn(10, 300)
+    val r = restSeconds.coerceIn(5, 180)
+    val rounds = totalRounds.coerceIn(1, 30)
+    val planName = name.trim().ifBlank { "训练 ${w}s/${r}s × ${rounds}组" }
+    val plan =
+      WorkoutPlan(
+        name = planName,
+        workSeconds = w,
+        restSeconds = r,
+        totalRounds = rounds,
+        isCustom = true,
+      )
     viewModelScope.launch {
       prefsRepo.saveCustomWorkoutPlan(plan, _uiState.value.workout.customPlans)
     }
@@ -1941,6 +1969,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
                     role = AiChatRole.ASSISTANT,
                     text = reply.text,
                     toolActions = reply.executedBadges,
+                    pendingActions = reply.pendingActions,
                   ),
             )
           }
@@ -1962,6 +1991,180 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
           }
         }
       }
+  }
+
+  fun updateAiDraftPayload(
+    messageId: String,
+    actionId: String,
+    updatedPayload: AiDraftPayload,
+  ) {
+    _aiState.update { st ->
+      st.copy(
+        messages =
+          st.messages.map { msg ->
+            if (msg.id != messageId) {
+              msg
+            } else {
+              msg.copy(
+                pendingActions =
+                  msg.pendingActions.map { action ->
+                    if (action.id == actionId && action.status == AiDraftStatus.PENDING) {
+                      action.copy(payload = updatedPayload)
+                    } else {
+                      action
+                    }
+                  }
+              )
+            }
+          }
+      )
+    }
+  }
+
+  fun confirmAiDraft(
+    messageId: String,
+    actionId: String,
+    overridePayload: AiDraftPayload? = null,
+  ) {
+    val msg = _aiState.value.messages.firstOrNull { it.id == messageId } ?: return
+    val action = msg.pendingActions.firstOrNull { it.id == actionId } ?: return
+    if (action.status != AiDraftStatus.PENDING) return
+
+    val payload = overridePayload ?: action.payload
+    val resultNote = commitAiDraftPayload(payload)
+
+    _aiState.update { st ->
+      st.copy(
+        messages =
+          st.messages.map { item ->
+            if (item.id != messageId) {
+              item
+            } else {
+              item.copy(
+                pendingActions =
+                  item.pendingActions.map { pa ->
+                    if (pa.id == actionId) {
+                      pa.copy(
+                        payload = payload,
+                        status = AiDraftStatus.CONFIRMED,
+                        resultNote = resultNote,
+                      )
+                    } else {
+                      pa
+                    }
+                  }
+              )
+            }
+          }
+      )
+    }
+  }
+
+  fun cancelAiDraft(messageId: String, actionId: String) {
+    triggerFeedback()
+    _aiState.update { st ->
+      st.copy(
+        messages =
+          st.messages.map { item ->
+            if (item.id != messageId) {
+              item
+            } else {
+              item.copy(
+                pendingActions =
+                  item.pendingActions.map { pa ->
+                    if (pa.id == actionId && pa.status == AiDraftStatus.PENDING) {
+                      pa.copy(
+                        status = AiDraftStatus.CANCELLED,
+                        resultNote = "已放弃本次写入，未修改本地数据",
+                      )
+                    } else {
+                      pa
+                    }
+                  }
+              )
+            }
+          }
+      )
+    }
+  }
+
+  private fun commitAiDraftPayload(payload: AiDraftPayload): String {
+    return when (payload) {
+      is AiDraftPayload.CarMaintenanceLog -> {
+        saveCarMaintenanceLog(
+          CarMaintenanceLogEntity(
+            vehicleId = payload.vehicleId,
+            categoryName = payload.categoryName,
+            title = payload.itemTitle.trim().ifBlank { payload.category.label },
+            odometerKm = payload.odometerKm.coerceAtLeast(0),
+            serviceDateMillis = payload.dateMillis,
+            locationShop = payload.locationShop.trim(),
+            costYuan = payload.costYuan.coerceAtLeast(0.0),
+            notes = payload.notes.trim(),
+            nextDueIntervalKm = payload.nextDueIntervalKm?.takeIf { it > 0 },
+            nextDueMonths = payload.nextDueMonths?.takeIf { it > 0 },
+          )
+        )
+        selectCarVehicle(payload.vehicleId)
+        setCarCareTab(CarCareTab.LOGS)
+        "已写入「${payload.vehicleName}」维保记录"
+      }
+      is AiDraftPayload.CarOdometerUpdate -> {
+        updateCarOdometer(payload.vehicleId, payload.newOdometerKm)
+        selectCarVehicle(payload.vehicleId)
+        "已更新「${payload.vehicleName}」里程至 ${payload.newOdometerKm} km"
+      }
+      is AiDraftPayload.CarVehicle -> {
+        saveCarVehicle(
+          id = 0L,
+          name = payload.name,
+          plateNumber = payload.plateNumber,
+          modelYear = payload.modelYear,
+          odometerKm = payload.odometerKm,
+          specsNote = payload.specsNote,
+        )
+        "已新增车辆「${payload.name}」"
+      }
+      is AiDraftPayload.LocationWaypoint -> {
+        saveLocationWaypointRecord(
+          LocationWaypointRecord(
+            name = payload.name.trim().ifBlank { payload.category },
+            category = payload.category.trim().ifBlank { "打卡点" },
+            note = payload.note.trim(),
+            latitude = payload.latitude,
+            longitude = payload.longitude,
+            altitude = payload.altitude,
+          )
+        )
+        setOutdoorPage(OutdoorPage.WAYPOINTS)
+        "已保存航点「${payload.name}」"
+      }
+      is AiDraftPayload.WorkoutPlan -> {
+        saveWorkoutPlanPreset(
+          name = payload.name,
+          workSeconds = payload.workSeconds,
+          restSeconds = payload.restSeconds,
+          totalRounds = payload.totalRounds,
+        )
+        "已保存训练计划「${payload.name}」"
+      }
+      is AiDraftPayload.LifeProgressConfigDraft -> {
+        val current = settings.value.lifeConfig
+        saveLifeProgressConfig(
+          current.copy(
+            birthYear = payload.birthYear.coerceIn(1900, 2100),
+            birthMonth = payload.birthMonth.coerceIn(1, 12),
+            birthDay = payload.birthDay.coerceIn(1, 31),
+            expectedLifespanYears = payload.expectedLifespanYears.coerceIn(30, 120),
+          )
+        )
+        "已更新人生进度与桌面小组件"
+      }
+      is AiDraftPayload.HomeMottoDraft -> {
+        setHomeMotto(payload.newMotto.trim())
+        "已更新主页欢迎语"
+      }
+    }
   }
 
   fun performImmediateAiDiceRoll(count: Int, stealthCovered: Boolean): List<Int> {

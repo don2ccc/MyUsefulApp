@@ -374,6 +374,9 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
           viewModel.setAiOverlayOpen(false)
           viewModel.openScreen(targetScreen)
         },
+        onConfirmDraft = viewModel::confirmAiDraft,
+        onCancelDraft = viewModel::cancelAiDraft,
+        onUpdateDraft = viewModel::updateAiDraftPayload,
       )
     }
   }

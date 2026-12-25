@@ -13,6 +13,7 @@ import org.json.JSONObject
 data class AiTurnReply(
   val text: String,
   val executedBadges: List<AiToolActionBadge>,
+  val pendingActions: List<AiPendingAction> = emptyList(),
 )
 
 class MarmotAiClient {
@@ -132,6 +133,7 @@ class MarmotAiClient {
     )
 
     val badges = mutableListOf<AiToolActionBadge>()
+    val pendingActions = mutableListOf<AiPendingAction>()
     repeat(3) {
       val responseJson =
         callGeminiRaw(
@@ -156,9 +158,13 @@ class MarmotAiClient {
 
       if (functionCalls.isEmpty()) {
         val text = extractGeminiText(responseJson).ifBlank {
-          if (badges.isNotEmpty()) "已为你完成工具操作。" else "收到，不过模型没有返回文字内容。"
+          when {
+            pendingActions.isNotEmpty() -> "已为你准备好待确认草稿，请核对下方卡片内容后点击「确认写入」。"
+            badges.isNotEmpty() -> "已为你完成工具操作。"
+            else -> "收到，不过模型没有返回文字内容。"
+          }
         }
-        return AiTurnReply(text = text, executedBadges = badges)
+        return AiTurnReply(text = text, executedBadges = badges, pendingActions = pendingActions)
       }
 
       contents.put(contentObj)
@@ -167,6 +173,7 @@ class MarmotAiClient {
         onToolStepStatus("正在调用工具：$toolName…")
         val execResult = executeTool(toolName, args)
         badges += execResult.badge
+        execResult.pendingAction?.let { pendingActions += it }
         responseParts.put(
           JSONObject().put(
             "functionResponse",
@@ -180,8 +187,14 @@ class MarmotAiClient {
     }
 
     return AiTurnReply(
-      text = if (badges.isNotEmpty()) "已为你调用工具完成操作。" else "工具执行轮次已达上限。",
+      text =
+        when {
+          pendingActions.isNotEmpty() -> "已为你准备好待确认草稿，请核对下方信息并点击「确认写入」。"
+          badges.isNotEmpty() -> "已为你调用工具完成操作。"
+          else -> "工具执行轮次已达上限。"
+        },
       executedBadges = badges,
+      pendingActions = pendingActions,
     )
   }
 
@@ -206,6 +219,7 @@ class MarmotAiClient {
     messages.put(JSONObject().put("role", "user").put("content", userPrompt))
 
     val badges = mutableListOf<AiToolActionBadge>()
+    val pendingActions = mutableListOf<AiPendingAction>()
     repeat(3) {
       val responseJson =
         callOpenAiRaw(
@@ -222,9 +236,13 @@ class MarmotAiClient {
 
       if (toolCalls == null || toolCalls.length() == 0) {
         val text = msgObj.optString("content", "").trim().ifBlank {
-          if (badges.isNotEmpty()) "已为你完成工具操作。" else "模型返回内容为空。"
+          when {
+            pendingActions.isNotEmpty() -> "已为你准备好待确认草稿，请核对下方卡片内容后点击「确认写入」。"
+            badges.isNotEmpty() -> "已为你完成工具操作。"
+            else -> "模型返回内容为空。"
+          }
         }
-        return AiTurnReply(text = text, executedBadges = badges)
+        return AiTurnReply(text = text, executedBadges = badges, pendingActions = pendingActions)
       }
 
       messages.put(msgObj)
@@ -239,6 +257,7 @@ class MarmotAiClient {
         onToolStepStatus("正在调用工具：$fnName…")
         val execResult = executeTool(fnName, args)
         badges += execResult.badge
+        execResult.pendingAction?.let { pendingActions += it }
         messages.put(
           JSONObject()
             .put("role", "tool")
@@ -249,8 +268,14 @@ class MarmotAiClient {
     }
 
     return AiTurnReply(
-      text = if (badges.isNotEmpty()) "已为你调用工具完成操作。" else "工具执行轮次已达上限。",
+      text =
+        when {
+          pendingActions.isNotEmpty() -> "已为你准备好待确认草稿，请核对下方信息并点击「确认写入」。"
+          badges.isNotEmpty() -> "已为你调用工具完成操作。"
+          else -> "工具执行轮次已达上限。"
+        },
       executedBadges = badges,
+      pendingActions = pendingActions,
     )
   }
 

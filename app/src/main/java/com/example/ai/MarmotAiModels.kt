@@ -21,6 +21,7 @@ data class AiChatMessage(
   val role: AiChatRole,
   val text: String,
   val toolActions: List<AiToolActionBadge> = emptyList(),
+  val pendingActions: List<AiPendingAction> = emptyList(),
   val isError: Boolean = false,
 )
 
@@ -37,28 +38,46 @@ data class AiChatUiState(
 data class ToolExecutionResult(
   val jsonPayload: JSONObject,
   val badge: AiToolActionBadge,
+  val pendingAction: AiPendingAction? = null,
   val autoMinimizeOverlay: Boolean = false,
 )
 
 object MarmotAiToolRegistry {
 
-  val SYSTEM_PROMPT =
-    """
-    你是「Marmot Kit」随身工具箱的内置 AI 特工助手（一只机智、务实、礼貌的土拨鼠特工）。
-    你的职责是：
-    1. 用简洁友好的中文回答用户的日常问题与工具箱使用问题。
-    2. 当用户的需求可以通过 Marmot Kit 已有工具直接完成时，主动调用对应工具，不要只口头指导。
-       可用工具清单：
-       - open_tool: 打开指定模块或子标签页（音乐助手、户外助手、锻炼助手、AR测距、磁场探测、爱车养护、社交场合、人生进度、机身设置）
-       - show_led_marquee: 设定并点亮全屏纯黑 LED 手持弹幕（接机、演唱会、酒吧吵闹沟通、后车提示）
-       - roll_dice: 摇 1 或 2 颗纯随机骰子（支持盖盅隐藏）
-       - control_metronome: 设置节拍器 BPM 与拍号并启停
-       - start_timer: 启动专注倒计时、HIIT 间歇训练或健康提肛律动计时
-       - get_life_progress_summary: 查询今日/今年/预估寿命本地进度数据
-       - get_car_care_summary: 查询车库车辆、保养到期雷达与维保花费
-       - get_saved_waypoints_summary: 查询户外已保存位置航点与传感器状态
-    3. 严禁虚构不存在的工具或假造用户本地数据；如需查询车辆或人生进度数据，务必先调用对应查询工具。
+  fun buildSystemPrompt(): String {
+    val today = AiDraftFormatters.todayDateText()
+    return """
+      你是「Marmot Kit」随身工具箱的内置 AI 特工助手（一只机智、务实、礼貌的土拨鼠特工）。
+      今天日期是 $today。
+      你的职责是：
+      1. 用简洁友好的中文回答用户的日常问题与工具箱使用问题。
+      2. 当用户的需求可以通过 Marmot Kit 已有工具直接完成时，主动调用对应工具，不要只口头指导。
+         可用查询/操作工具清单：
+         - open_tool: 打开指定模块或子标签页（音乐助手、户外助手、锻炼助手、AR测距、磁场探测、爱车养护、社交场合、人生进度、机身设置）
+         - show_led_marquee: 设定并点亮全屏纯黑 LED 手持弹幕（接机、演唱会、酒吧吵闹沟通、后车提示）
+         - roll_dice: 摇 1 或 2 颗纯随机骰子（支持盖盅隐藏）
+         - control_metronome: 设置节拍器 BPM 与拍号并启停
+         - start_timer: 启动专注倒计时、HIIT 间歇训练或健康提肛律动计时
+         - get_life_progress_summary: 查询今日/今年/预估寿命本地进度数据
+         - get_car_care_summary: 查询车库车辆、保养到期雷达与维保花费
+         - get_saved_waypoints_summary: 查询户外已保存位置航点与传感器状态
+         可写入草稿工具清单（人工审核确认后才会真正入库！）：
+         - draft_car_maintenance_log: 为「爱车养护」准备一笔保养/维修/花销记录草稿（如换机油、换轮胎、补胎、年检、保险等）
+         - draft_car_odometer_update: 为「爱车养护」准备更新车辆当前里程草稿
+         - draft_car_vehicle: 为「爱车养护」准备新增车辆档案草稿（当车库为空时提示用户先新增车辆）
+         - draft_location_waypoint: 为「户外助手」准备保存当前位置航点草稿
+         - draft_workout_plan: 为「锻炼助手」准备保存自定义间歇训练计划草稿
+         - draft_life_progress_config: 为「人生进度」准备更新出生日期与预期寿命草稿
+         - draft_home_motto: 为「主页」准备更新顶部欢迎语/签名草稿
+      3. 【关键安全准则 · 人工确认写入】：
+         任何会写入或修改用户本地数据的请求，必须调用对应的 draft_* 工具生成审核草稿卡片。
+         绝对不要声称数据“已经保存好了”或“已写入数据库”；应当礼貌提示用户在下方草稿卡片中核对或微调内容，点击「确认写入」后再正式保存。
+      4. 严禁虚构不存在的工具或假造用户本地数据；如需查询车辆或人生进度数据，务必先调用对应查询工具。
     """.trimIndent()
+  }
+
+  val SYSTEM_PROMPT: String
+    get() = buildSystemPrompt()
 
   fun buildGeminiToolDeclarations(): JSONArray {
     return JSONArray().apply {
@@ -171,6 +190,117 @@ object MarmotAiToolRegistry {
           required = emptyList(),
         )
       )
+      put(
+        decl(
+          name = "draft_car_maintenance_log",
+          description = "生成一笔爱车保养/维修/花销记录草稿卡片，供用户人工核对确认后正式写入车库账本",
+          props =
+            mapOf(
+              "vehicle_name" to propString("可选：车辆名称或车牌号，未指定时默认当前选中车辆"),
+              "category" to
+                propEnum(
+                  "维保分类",
+                  listOf(
+                    "OIL_FILTER",
+                    "TIRES_BRAKES",
+                    "FILTERS",
+                    "FLUIDS",
+                    "BATTERY_WIPER",
+                    "REPAIR",
+                    "INSPECTION_INSURANCE",
+                  ),
+                ),
+              "title" to propString("维保项目名称，如 全合成机油+机滤更换"),
+              "cost_yuan" to propNumber("花费金额（人民币元），未提及填 0"),
+              "odometer_km" to propInt("可选：保养时里程数（公里），未提及则默认车辆当前里程"),
+              "date" to propString("可选：服务日期 YYYY-MM-DD，未提及默认今天"),
+              "location_shop" to propString("可选：门店/4S店/维修厂名称"),
+              "notes" to propString("可选：补充备注（如机油型号、配件品牌等）"),
+              "next_due_interval_km" to propInt("可选：建议下次保养间隔里程（公里）"),
+              "next_due_months" to propInt("可选：建议下次保养间隔月数"),
+            ),
+          required = listOf("category", "title"),
+        )
+      )
+      put(
+        decl(
+          name = "draft_car_odometer_update",
+          description = "生成更新车辆当前总里程的草稿卡片，供用户确认后写入",
+          props =
+            mapOf(
+              "vehicle_name" to propString("可选：车辆名称或车牌号"),
+              "odometer_km" to propInt("新的总里程（公里）"),
+            ),
+          required = listOf("odometer_km"),
+        )
+      )
+      put(
+        decl(
+          name = "draft_car_vehicle",
+          description = "生成新增车辆档案的草稿卡片，供用户确认后保存到车库",
+          props =
+            mapOf(
+              "name" to propString("车辆昵称或车型，如 Model 3 / 雅阁"),
+              "plate_number" to propString("可选：车牌号"),
+              "model_year" to propString("可选：年款，如 2023款"),
+              "odometer_km" to propInt("当前总里程（公里），未提及填 0"),
+              "specs_note" to propString("可选：规格备注（如机油标号、轮胎尺寸、胎压）"),
+            ),
+          required = listOf("name"),
+        )
+      )
+      put(
+        decl(
+          name = "draft_location_waypoint",
+          description = "生成保存当前位置航点的草稿卡片，供用户核对后存入户外航点簿",
+          props =
+            mapOf(
+              "name" to propString("航点名称，如 B2 电梯口停车位"),
+              "category" to propString("航点分类，如 停车点 / 露营地 / 打卡点 / 集合点 / 观景台"),
+              "note" to propString("可选：位置补充备注"),
+            ),
+          required = listOf("name"),
+        )
+      )
+      put(
+        decl(
+          name = "draft_workout_plan",
+          description = "生成保存自定义训练计划的草稿卡片，供用户确认后加入锻炼助手",
+          props =
+            mapOf(
+              "name" to propString("训练计划名称"),
+              "work_seconds" to propInt("单组训练秒数（10 到 300）"),
+              "rest_seconds" to propInt("单组休息秒数（5 到 180）"),
+              "rounds" to propInt("总组数（1 到 30）"),
+            ),
+          required = listOf("name", "work_seconds", "rest_seconds", "rounds"),
+        )
+      )
+      put(
+        decl(
+          name = "draft_life_progress_config",
+          description = "生成修改出生日期或预期寿命设置的草稿卡片，供用户确认后更新人生进度条与桌面小组件",
+          props =
+            mapOf(
+              "birth_year" to propInt("出生年份（1900 到 2100）"),
+              "birth_month" to propInt("出生月份（1 到 12）"),
+              "birth_day" to propInt("出生日期（1 到 31）"),
+              "expected_lifespan_years" to propInt("预期寿命岁数（30 到 120）"),
+            ),
+          required = emptyList(),
+        )
+      )
+      put(
+        decl(
+          name = "draft_home_motto",
+          description = "生成更新主页顶部欢迎语的草稿卡片，供用户确认后保存",
+          props =
+            mapOf(
+              "motto" to propString("新的欢迎语文字（简洁自然，建议不超过30字）"),
+            ),
+          required = listOf("motto"),
+        )
+      )
     }
   }
 
@@ -238,6 +368,7 @@ object MarmotAiToolRegistry {
   private fun propString(desc: String) = JSONObject().put("type", "STRING").put("description", desc)
   private fun propBool(desc: String) = JSONObject().put("type", "BOOLEAN").put("description", desc)
   private fun propInt(desc: String) = JSONObject().put("type", "INTEGER").put("description", desc)
+  private fun propNumber(desc: String) = JSONObject().put("type", "NUMBER").put("description", desc)
   private fun propEnum(desc: String, values: List<String>) =
     JSONObject().put("type", "STRING").put("description", desc).put("enum", JSONArray(values))
 }
