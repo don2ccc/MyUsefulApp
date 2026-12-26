@@ -25,10 +25,15 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.HourglassBottom
+import androidx.compose.material.icons.rounded.Kitchen
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Medication
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.PendingActions
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -62,8 +67,14 @@ import com.example.ai.AiDraftPayload
 import com.example.ai.AiDraftStatus
 import com.example.ai.AiPendingAction
 import com.example.data.CarServiceCategory
+import com.example.data.CareCategory
+import com.example.data.MedicationIntakeStatus
+import com.example.data.MedicationMealTiming
+import com.example.data.RecipeCategory
+import com.example.data.StorageZone
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.LocalPodPalette
+import com.example.ui.theme.ShellFinish
 import com.example.viewmodel.PodScreen
 import java.util.Locale
 
@@ -101,6 +112,16 @@ fun AiDraftReviewCard(
       is AiDraftPayload.WorkoutPlan -> Icons.Rounded.FitnessCenter
       is AiDraftPayload.LifeProgressConfigDraft -> Icons.Rounded.HourglassBottom
       is AiDraftPayload.HomeMottoDraft -> Icons.Rounded.Title
+      is AiDraftPayload.MedicationProfileDraft,
+      is AiDraftPayload.MedicationPlanDraft,
+      is AiDraftPayload.MedicationIntakeDraft,
+      is AiDraftPayload.MedicationRestockDraft -> Icons.Rounded.Medication
+      is AiDraftPayload.CareItemDraft,
+      is AiDraftPayload.CareCheckInDraft -> Icons.Rounded.Favorite
+      is AiDraftPayload.DeviceSettingsDraft -> Icons.Rounded.Settings
+      is AiDraftPayload.PantryBatchDraft,
+      is AiDraftPayload.PantryConsumeDraft -> Icons.Rounded.Kitchen
+      is AiDraftPayload.FamilyRecipeDraft -> Icons.Rounded.MenuBook
     }
 
   Surface(
@@ -191,6 +212,13 @@ fun AiDraftReviewCard(
           text = "提示：当前尚未获得 GPS 定位，确认后将以 0,0 坐标保存，你也可以先去户外助手等待定位完成。",
           style = MaterialTheme.typography.labelSmall,
           color = palette.accentWarning,
+        )
+      }
+      if (action.payload is AiDraftPayload.CareCheckInDraft && action.status == AiDraftStatus.PENDING) {
+        Text(
+          text = "提示：确认后会直接完成文字打卡并顺延下次提醒；如需拍照留档，可前往「爱心关爱」页使用拍照打卡。",
+          style = MaterialTheme.typography.labelSmall,
+          color = palette.lcdTextSecondary,
         )
       }
 
@@ -343,10 +371,94 @@ private fun DraftSummaryRows(payload: AiDraftPayload) {
           String.format(Locale.US, "%04d-%02d-%02d", payload.birthYear, payload.birthMonth, payload.birthDay)
         ReviewFieldRow("出生日期", dateStr, isMono = true)
         ReviewFieldRow("预期寿命", "${payload.expectedLifespanYears} 岁", isMono = true, emphasize = true)
+        payload.pinOnHome?.let { pin -> ReviewFieldRow("主页置顶", if (pin) "开启" else "关闭") }
       }
       is AiDraftPayload.HomeMottoDraft -> {
         if (payload.previousMotto.isNotBlank()) ReviewFieldRow("原欢迎语", payload.previousMotto)
         ReviewFieldRow("新欢迎语", payload.newMotto, emphasize = true)
+      }
+      is AiDraftPayload.MedicationProfileDraft -> {
+        ReviewFieldRow("姓名", payload.name, emphasize = true)
+        ReviewFieldRow("关系", payload.relation)
+        if (payload.conditions.isNotBlank()) ReviewFieldRow("标签", payload.conditions)
+        if (payload.allergyNote.isNotBlank()) ReviewFieldRow("过敏", payload.allergyNote)
+        if (payload.doctorNote.isNotBlank()) ReviewFieldRow("医嘱", payload.doctorNote)
+      }
+      is AiDraftPayload.MedicationPlanDraft -> {
+        ReviewFieldRow("档案", payload.profileName)
+        ReviewFieldRow("药品", payload.name, emphasize = true)
+        ReviewFieldRow("剂量", payload.dosageText)
+        ReviewFieldRow("时机", "${payload.mealTiming.label} · ${payload.conditionTag}")
+        ReviewFieldRow("时间", payload.timesCsv, isMono = true)
+        payload.remainingStock?.let { ReviewFieldRow("余药", "$it 份", isMono = true) }
+        if (payload.notes.isNotBlank()) ReviewFieldRow("备注", payload.notes)
+      }
+      is AiDraftPayload.MedicationIntakeDraft -> {
+        ReviewFieldRow("档案", payload.profileName)
+        ReviewFieldRow("药品", "${payload.planName} (${payload.dosageText})", emphasize = true)
+        ReviewFieldRow("时段", "${payload.dateKey} ${payload.scheduledTimeText}", isMono = true)
+        ReviewFieldRow("状态", payload.status.label)
+      }
+      is AiDraftPayload.CareItemDraft -> {
+        ReviewFieldRow("事项", payload.titleText, emphasize = true)
+        ReviewFieldRow("对象", "${payload.personName} · ${payload.category.label}")
+        ReviewFieldRow("周期", "每 ${payload.intervalDays} 天 · ${payload.reminderTimeText}", isMono = true)
+        if (payload.notes.isNotBlank()) ReviewFieldRow("备注", payload.notes)
+      }
+      is AiDraftPayload.CareCheckInDraft -> {
+        ReviewFieldRow("事项", payload.itemTitle, emphasize = true)
+        ReviewFieldRow("对象", payload.personName)
+        ReviewFieldRow("周期", "完成后顺延 ${payload.intervalDays} 天", isMono = true)
+        if (payload.note.isNotBlank()) ReviewFieldRow("备注", payload.note)
+      }
+      is AiDraftPayload.MedicationRestockDraft -> {
+        ReviewFieldRow("档案", payload.profileName)
+        ReviewFieldRow("药品", payload.planName, emphasize = true)
+        ReviewFieldRow("当前余量", payload.currentStock?.let { "$it 份" } ?: "未记录", isMono = true)
+        ReviewFieldRow("本次补充", "+${payload.addDelta} 份", isMono = true, emphasize = true)
+      }
+      is AiDraftPayload.DeviceSettingsDraft -> {
+        payload.shellFinishName?.let { name ->
+          val label = runCatching { ShellFinish.valueOf(name).subtitle }.getOrDefault(name)
+          ReviewFieldRow("配色方案", label, emphasize = true)
+        }
+        payload.wheelClickSound?.let { ReviewFieldRow("按键音效", if (it) "开启" else "静音") }
+        payload.hapticsEnabled?.let { ReviewFieldRow("触觉震动", if (it) "开启" else "关闭") }
+        payload.a4ReferenceHz?.let { ReviewFieldRow("A4 音高", "$it Hz", isMono = true) }
+      }
+      is AiDraftPayload.PantryBatchDraft -> {
+        payload.items.forEach { item ->
+          val zone = StorageZone.fromName(item.storageZoneName).shortLabel
+          val qtyText = if (item.quantity % 1.0 == 0.0) item.quantity.toLong().toString() else item.quantity.toString()
+          val nutritionPart = if (item.nutritionTag.isNotBlank()) " · ${item.nutritionTag}" else ""
+          ReviewFieldRow(
+            label = item.name,
+            value = "$qtyText${item.unit} · $zone · ${item.shelfLifeDays}天$nutritionPart",
+            emphasize = payload.items.size == 1,
+          )
+        }
+      }
+      is AiDraftPayload.PantryConsumeDraft -> {
+        payload.items.forEach { item ->
+          val summary =
+            if (item.removeAll || item.remainingAfter <= 0.001) {
+              "全部吃完 · 移除"
+            } else {
+              val remText = if (item.remainingAfter % 1.0 == 0.0) item.remainingAfter.toLong().toString() else item.remainingAfter.toString()
+              "余 $remText${item.unit}"
+            }
+          ReviewFieldRow(label = item.name, value = summary, emphasize = true)
+        }
+      }
+      is AiDraftPayload.FamilyRecipeDraft -> {
+        ReviewFieldRow("菜名", payload.dishTitle, emphasize = true)
+        ReviewFieldRow("分类", "${RecipeCategory.fromName(payload.categoryName).label} · ${payload.cookMinutes}分 · ${payload.servings}人份")
+        if (payload.ingredientsText.isNotBlank()) {
+          ReviewFieldRow("食材", payload.ingredientsText.replace('\n', '、'))
+        }
+        if (payload.tipsNote.isNotBlank()) {
+          ReviewFieldRow("心得", payload.tipsNote)
+        }
       }
     }
   }
@@ -688,6 +800,391 @@ private fun AiDraftEditDialog(
               value = cur.newMotto,
               onValueChange = { edited = cur.copy(newMotto = it.take(60)) },
               label = { Text("新的欢迎语") },
+              maxLines = 2,
+              modifier = Modifier.fillMaxWidth(),
+            )
+          }
+          is AiDraftPayload.MedicationProfileDraft -> {
+            OutlinedTextField(
+              value = cur.name,
+              onValueChange = { edited = cur.copy(name = it) },
+              label = { Text("姓名 / 称呼") },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+              value = cur.relation,
+              onValueChange = { edited = cur.copy(relation = it) },
+              label = { Text("关系（本人/父亲/母亲/孩子）") },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+              value = cur.conditions,
+              onValueChange = { edited = cur.copy(conditions = it) },
+              label = { Text("慢病标签（逗号分隔，可选）") },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+              value = cur.allergyNote,
+              onValueChange = { edited = cur.copy(allergyNote = it) },
+              label = { Text("过敏史备注（可选）") },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+              value = cur.doctorNote,
+              onValueChange = { edited = cur.copy(doctorNote = it) },
+              label = { Text("医嘱备忘（可选）") },
+              maxLines = 2,
+              modifier = Modifier.fillMaxWidth(),
+            )
+          }
+          is AiDraftPayload.MedicationPlanDraft -> {
+            OutlinedTextField(
+              value = cur.name,
+              onValueChange = { edited = cur.copy(name = it) },
+              label = { Text("药品名称") },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+              value = cur.dosageText,
+              onValueChange = { edited = cur.copy(dosageText = it) },
+              label = { Text("单次剂量（如 1 片 / 5 mg）") },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+              value = cur.conditionTag,
+              onValueChange = { edited = cur.copy(conditionTag = it) },
+              label = { Text("分类标签（如 高血压）") },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth(),
+            )
+            Text("服药时机", style = MaterialTheme.typography.labelSmall, color = palette.lcdTextSecondary)
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              MedicationMealTiming.entries.forEach { timing ->
+                val selected = cur.mealTimingName == timing.name
+                Surface(
+                  color = if (selected) palette.accentPrimary else palette.lcdSurface,
+                  shape = RoundedCornerShape(999.dp),
+                  border = BorderStroke(1.dp, if (selected) palette.accentPrimary else palette.lcdDivider),
+                  modifier =
+                    Modifier.height(48.dp)
+                      .clip(RoundedCornerShape(999.dp))
+                      .clickable { edited = cur.copy(mealTimingName = timing.name) },
+                ) {
+                  Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+                    Text(
+                      text = timing.shortLabel,
+                      fontSize = 12.sp,
+                      fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                      color = if (selected) Color.White else palette.lcdTextPrimary,
+                    )
+                  }
+                }
+              }
+            }
+            OutlinedTextField(
+              value = cur.timesCsv,
+              onValueChange = { edited = cur.copy(timesCsv = it) },
+              label = { Text("提醒时间（HH:mm，逗号分隔）") },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth(),
+            )
+            var stockTxt by remember { mutableStateOf(cur.remainingStock?.toString().orEmpty()) }
+            OutlinedTextField(
+              value = stockTxt,
+              onValueChange = { raw ->
+                stockTxt = raw.filter { it.isDigit() }
+                edited = cur.copy(remainingStock = stockTxt.toIntOrNull())
+              },
+              label = { Text("余药数量（可选）") },
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+              value = cur.notes,
+              onValueChange = { edited = cur.copy(notes = it) },
+              label = { Text("备注（可选）") },
+              maxLines = 2,
+              modifier = Modifier.fillMaxWidth(),
+            )
+          }
+          is AiDraftPayload.MedicationIntakeDraft -> {
+            ReviewFieldRow("药品", "${cur.planName} (${cur.dosageText})", emphasize = true)
+            OutlinedTextField(
+              value = cur.scheduledTimeText,
+              onValueChange = { edited = cur.copy(scheduledTimeText = it) },
+              label = { Text("计划时间（HH:mm）") },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth(),
+            )
+            Text("打卡状态", style = MaterialTheme.typography.labelSmall, color = palette.lcdTextSecondary)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              MedicationIntakeStatus.entries.forEach { st ->
+                val selected = cur.statusName == st.name
+                Surface(
+                  color = if (selected) palette.accentPrimary else palette.lcdSurface,
+                  shape = RoundedCornerShape(999.dp),
+                  border = BorderStroke(1.dp, if (selected) palette.accentPrimary else palette.lcdDivider),
+                  modifier =
+                    Modifier.height(48.dp)
+                      .clip(RoundedCornerShape(999.dp))
+                      .clickable { edited = cur.copy(statusName = st.name) },
+                ) {
+                  Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 16.dp)) {
+                    Text(
+                      text = st.label,
+                      fontSize = 12.5.sp,
+                      fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                      color = if (selected) Color.White else palette.lcdTextPrimary,
+                    )
+                  }
+                }
+              }
+            }
+          }
+          is AiDraftPayload.CareItemDraft -> {
+            Text("关爱分类", style = MaterialTheme.typography.labelSmall, color = palette.lcdTextSecondary)
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              CareCategory.entries.forEach { cat ->
+                val selected = cur.categoryName == cat.name
+                Surface(
+                  color = if (selected) palette.accentWarning else palette.lcdSurface,
+                  shape = RoundedCornerShape(999.dp),
+                  border = BorderStroke(1.dp, if (selected) palette.accentWarning else palette.lcdDivider),
+                  modifier =
+                    Modifier.height(48.dp)
+                      .clip(RoundedCornerShape(999.dp))
+                      .clickable { edited = cur.copy(categoryName = cat.name) },
+                ) {
+                  Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+                    Text(
+                      text = cat.label,
+                      fontSize = 12.sp,
+                      fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                      color = if (selected) Color.White else palette.lcdTextPrimary,
+                    )
+                  }
+                }
+              }
+            }
+            OutlinedTextField(
+              value = cur.titleText,
+              onValueChange = { edited = cur.copy(titleText = it) },
+              label = { Text("关爱事项名称") },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+              value = cur.personName,
+              onValueChange = { edited = cur.copy(personName = it) },
+              label = { Text("关爱对象（如 孩子）") },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth(),
+            )
+            var intervalTxt by remember { mutableStateOf(cur.intervalDays.toString()) }
+            OutlinedTextField(
+              value = intervalTxt,
+              onValueChange = { raw ->
+                intervalTxt = raw.filter { it.isDigit() }
+                intervalTxt.toIntOrNull()?.let { edited = cur.copy(intervalDays = it.coerceIn(1, 365)) }
+              },
+              label = { Text("间隔天数（1-365）") },
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+              value = cur.reminderTimeText,
+              onValueChange = { edited = cur.copy(reminderTimeText = it) },
+              label = { Text("提醒时间（HH:mm）") },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+              value = cur.notes,
+              onValueChange = { edited = cur.copy(notes = it) },
+              label = { Text("备注（可选）") },
+              maxLines = 2,
+              modifier = Modifier.fillMaxWidth(),
+            )
+          }
+          is AiDraftPayload.CareCheckInDraft -> {
+            ReviewFieldRow("关爱事项", "${cur.itemTitle}（${cur.personName}）", emphasize = true)
+            OutlinedTextField(
+              value = cur.note,
+              onValueChange = { edited = cur.copy(note = it) },
+              label = { Text("本次打卡备注（可选）") },
+              maxLines = 3,
+              modifier = Modifier.fillMaxWidth(),
+            )
+          }
+          is AiDraftPayload.MedicationRestockDraft -> {
+            ReviewFieldRow("药品", cur.planName, emphasize = true)
+            var deltaTxt by remember { mutableStateOf(cur.addDelta.toString()) }
+            OutlinedTextField(
+              value = deltaTxt,
+              onValueChange = { raw ->
+                deltaTxt = raw.filter { it.isDigit() }
+                deltaTxt.toIntOrNull()?.let { edited = cur.copy(addDelta = it.coerceIn(1, 500)) }
+              },
+              label = { Text("补充数量（1-500）") },
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth(),
+            )
+          }
+          is AiDraftPayload.DeviceSettingsDraft -> {
+            Text("机身配色（可选）", style = MaterialTheme.typography.labelSmall, color = palette.lcdTextSecondary)
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              ShellFinish.entries.forEach { fin ->
+                val selected = cur.shellFinishName == fin.name
+                Surface(
+                  color = if (selected) palette.accentPrimary else palette.lcdSurface,
+                  shape = RoundedCornerShape(999.dp),
+                  border = BorderStroke(1.dp, if (selected) palette.accentPrimary else palette.lcdDivider),
+                  modifier =
+                    Modifier.height(48.dp)
+                      .clip(RoundedCornerShape(999.dp))
+                      .clickable { edited = cur.copy(shellFinishName = fin.name) },
+                ) {
+                  Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+                    Text(
+                      text = fin.label,
+                      fontSize = 12.sp,
+                      fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                      color = if (selected) Color.White else palette.lcdTextPrimary,
+                    )
+                  }
+                }
+              }
+            }
+            cur.a4ReferenceHz?.let { hz ->
+              var hzTxt by remember { mutableStateOf(hz.toString()) }
+              OutlinedTextField(
+                value = hzTxt,
+                onValueChange = { raw ->
+                  hzTxt = raw.filter { it.isDigit() }.take(3)
+                  hzTxt.toIntOrNull()?.let { edited = cur.copy(a4ReferenceHz = it.coerceIn(432, 446)) }
+                },
+                label = { Text("A4 基准频率（432-446 Hz）") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+              )
+            }
+          }
+          is AiDraftPayload.PantryBatchDraft -> {
+            Text(
+              text = "核对或修改各项食材的名称与保鲜天数（营养与分区已自动补全）：",
+              style = MaterialTheme.typography.labelSmall,
+              color = palette.lcdTextSecondary,
+            )
+            cur.items.forEachIndexed { idx, entry ->
+              var nameTxt by remember(idx) { mutableStateOf(entry.name) }
+              var daysTxt by remember(idx) { mutableStateOf(entry.shelfLifeDays.toString()) }
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                OutlinedTextField(
+                  value = nameTxt,
+                  onValueChange = { v ->
+                    nameTxt = v
+                    val updated = cur.items.toMutableList()
+                    updated[idx] = entry.copy(name = v)
+                    edited = cur.copy(items = updated)
+                  },
+                  label = { Text("食材 ${idx + 1}") },
+                  singleLine = true,
+                  modifier = Modifier.weight(1.4f),
+                )
+                OutlinedTextField(
+                  value = daysTxt,
+                  onValueChange = { raw ->
+                    val clean = raw.filter { it.isDigit() }.take(4)
+                    daysTxt = clean
+                    clean.toIntOrNull()?.let { d ->
+                      val updated = cur.items.toMutableList()
+                      updated[idx] = entry.copy(shelfLifeDays = d.coerceIn(1, 1825))
+                      edited = cur.copy(items = updated)
+                    }
+                  },
+                  label = { Text("天数") },
+                  keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                  singleLine = true,
+                  modifier = Modifier.weight(0.7f),
+                )
+              }
+            }
+          }
+          is AiDraftPayload.PantryConsumeDraft -> {
+            Text(
+              text = "核对要扣减或移除的食材（点击确认写入即可生效）：",
+              style = MaterialTheme.typography.labelSmall,
+              color = palette.lcdTextSecondary,
+            )
+            cur.items.forEachIndexed { idx, entry ->
+              var deltaTxt by remember(idx) { mutableStateOf(entry.consumeDelta.toString()) }
+              OutlinedTextField(
+                value = deltaTxt,
+                onValueChange = { v ->
+                  deltaTxt = v
+                  v.toDoubleOrNull()?.let { d ->
+                    val updated = cur.items.toMutableList()
+                    updated[idx] = entry.copy(consumeDelta = d.coerceAtLeast(0.1), removeAll = d >= entry.currentQuantity - 0.001)
+                    edited = cur.copy(items = updated)
+                  }
+                },
+                label = { Text("${entry.name}（现有 ${entry.currentQuantity}${entry.unit}，扣除量）") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+              )
+            }
+          }
+          is AiDraftPayload.FamilyRecipeDraft -> {
+            OutlinedTextField(
+              value = cur.dishTitle,
+              onValueChange = { edited = cur.copy(dishTitle = it) },
+              label = { Text("菜名") },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+              value = cur.ingredientsText,
+              onValueChange = { edited = cur.copy(ingredientsText = it) },
+              label = { Text("所需食材") },
+              minLines = 2,
+              maxLines = 5,
+              modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+              value = cur.stepsText,
+              onValueChange = { edited = cur.copy(stepsText = it) },
+              label = { Text("做法步骤") },
+              minLines = 3,
+              maxLines = 6,
+              modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+              value = cur.tipsNote,
+              onValueChange = { edited = cur.copy(tipsNote = it) },
+              label = { Text("口味心得") },
               maxLines = 2,
               modifier = Modifier.fillMaxWidth(),
             )

@@ -59,6 +59,7 @@ import com.example.ui.screens.MagneticDetectorScreen
 import com.example.ui.screens.MedicationScreen
 import com.example.ui.screens.MusicStudioScreen
 import com.example.ui.screens.OutdoorLabScreen
+import com.example.ui.screens.PantryScreen
 import com.example.ui.screens.ProductivityScreen
 import com.example.ui.screens.SocialPartyScreen
 import com.example.ui.theme.LocalPodPalette
@@ -334,6 +335,19 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
                   onDeleteCareItem = viewModel::deleteCareItem,
                   onRecordCareCheckIn = viewModel::recordCareCheckIn,
                   onDeleteCareRecord = viewModel::deleteCareRecord,
+                )
+              PodScreen.PANTRY_CARE ->
+                PantryScreen(
+                  state = uiState.pantry,
+                  onSelectBranch = viewModel::setPantryBranch,
+                  onSaveItem = viewModel::savePantryItem,
+                  onAdjustQuantity = viewModel::adjustPantryItemQuantity,
+                  onDeleteItem = viewModel::deletePantryItem,
+                  onSaveRecipe = viewModel::saveFamilyRecipe,
+                  onToggleRecipeFavorite = viewModel::toggleRecipeFavorite,
+                  onMarkRecipeCooked = viewModel::markRecipeCooked,
+                  onDeleteRecipe = viewModel::deleteFamilyRecipe,
+                  onOpenAiVoice = viewModel::openAiWithOptionalPrompt,
                 )
               PodScreen.SOCIAL_PARTY ->
                 SocialPartyScreen(

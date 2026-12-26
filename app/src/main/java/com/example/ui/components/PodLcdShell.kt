@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material.icons.rounded.Kitchen
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Medication
 import androidx.compose.material.icons.rounded.MusicNote
@@ -94,8 +95,10 @@ import com.example.ai.AiChatUiState
 import com.example.ai.AiProviderType
 import com.example.data.CareDueStatus
 import com.example.data.DoseDisplayStatus
+import com.example.data.FreshnessStatus
 import com.example.data.LoveCareMath
 import com.example.data.MedicationAnalytics
+import com.example.data.PantryMath
 import com.example.data.PodSettingsState
 import com.example.life.LifeProgressMath
 import com.example.sensors.OutdoorTelemetryState
@@ -218,6 +221,7 @@ fun LcdBezelContainer(
 private enum class HomeToolCategory(val label: String) {
   ALL("全部"),
   HEALTH("健康"),
+  PANTRY("食库"),
   OUTDOOR("户外"),
   RHYTHM("律动"),
   MEASURE("测量"),
@@ -359,6 +363,20 @@ fun PodMainMenuScreen(
       }
     }
 
+  val pantryItems = uiState.pantry.items
+  val pantryRecipes = uiState.pantry.recipes
+  val pantryBadge =
+    remember(pantryItems, pantryRecipes) {
+      val overview = PantryMath.computeOverview(pantryItems)
+      when {
+        overview.expiredCount > 0 -> "过期 ${overview.expiredCount} 件"
+        overview.expiringSoonCount > 0 -> "临期 ${overview.expiringSoonCount} 件"
+        pantryItems.isNotEmpty() || pantryRecipes.isNotEmpty() ->
+          "存 ${pantryItems.size} · 谱 ${pantryRecipes.size}"
+        else -> "语音录食材"
+      }
+    }
+
   val allTools =
     listOf(
       HomeToolItem(
@@ -454,6 +472,23 @@ fun PodMainMenuScreen(
         badgeTint = palette.accentPositive,
         accentTextColor = palette.accentPositive,
         testTag = "menu_medication_care_card",
+      ),
+      HomeToolItem(
+        id = "pantry",
+        screen = PodScreen.PANTRY_CARE,
+        title = "家庭食库",
+        subtitle = "冰箱物资 · 菜谱本",
+        badgeText = pantryBadge,
+        category = HomeToolCategory.PANTRY,
+        icon = Icons.Rounded.Kitchen,
+        badgeFace = palette.limeAccent,
+        badgeLip = palette.limeLip,
+        badgeTint = palette.limeOnColor,
+        accentTextColor =
+          if (pantryBadge.startsWith("过期")) palette.accentDanger
+          else if (pantryBadge.startsWith("临期")) palette.accentWarning
+          else palette.accentSecondary,
+        testTag = "menu_pantry_care_card",
       ),
       HomeToolItem(
         id = "social",

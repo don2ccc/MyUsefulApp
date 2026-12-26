@@ -25,8 +25,11 @@ import com.example.data.CarPhotoStorage
 import com.example.data.CareItemEntity
 import com.example.data.CarePhotoStorage
 import com.example.data.CareRecordEntity
+import com.example.data.FamilyRecipeEntity
+import com.example.data.FoodCatalog
 import com.example.data.LifeProgressConfig
 import com.example.data.LocationWaypointRecord
+import com.example.data.LoveCareMath
 import com.example.data.MedicationAnalytics
 import com.example.data.MedicationDatabase
 import com.example.data.MedicationIntakeLogEntity
@@ -34,6 +37,11 @@ import com.example.data.MedicationIntakeStatus
 import com.example.data.MedicationPlanEntity
 import com.example.data.MedicationProfileEntity
 import com.example.data.MedicationRepository
+import com.example.data.PantryDatabase
+import com.example.data.PantryItemEntity
+import com.example.data.PantryMath
+import com.example.data.PantryPhotoStorage
+import com.example.data.PantryRepository
 import com.example.data.PodPreferencesRepository
 import com.example.data.PodSettingsState
 import com.example.data.VehicleEntity
@@ -71,6 +79,7 @@ enum class PodScreen(val title: String, val badge: String) {
   MAGNET_DETECTOR("磁场探测", "MAG"),
   CAR_CARE("爱车养护", "AUTO"),
   MEDICATION_CARE("健康助手", "CARE"),
+  PANTRY_CARE("家庭食库", "FOOD"),
   SOCIAL_PARTY("社交场合", "PARTY"),
   LIFE_PROGRESS("人生进度", "LIFE"),
   SETTINGS("机身设置", "SETUP"),
@@ -234,6 +243,17 @@ data class MedicationUiState(
     get() = profiles.firstOrNull { it.id == selectedProfileId } ?: profiles.firstOrNull()
 }
 
+enum class PantryBranch(val label: String) {
+  INVENTORY("冰箱库存"),
+  RECIPES("家庭菜谱"),
+}
+
+data class PantryUiState(
+  val activeBranch: PantryBranch = PantryBranch.INVENTORY,
+  val items: List<PantryItemEntity> = emptyList(),
+  val recipes: List<FamilyRecipeEntity> = emptyList(),
+)
+
 enum class SocialPartyTab(val label: String) {
   LED("弹幕"),
   DICE("骰子"),
@@ -277,6 +297,7 @@ data class PodMainUiState(
   val locationWaypoints: List<LocationWaypointRecord> = emptyList(),
   val carCare: CarCareUiState = CarCareUiState(),
   val medication: MedicationUiState = MedicationUiState(),
+  val pantry: PantryUiState = PantryUiState(),
   val socialParty: SocialPartyUiState = SocialPartyUiState(),
   val hapticPulseCounter: Long = 0L,
 )
@@ -285,6 +306,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
   private val prefsRepo = PodPreferencesRepository(application)
   private val carCareRepo = CarCareRepository(CarCareDatabase.getInstance(application).carCareDao())
   private val medicationRepo = MedicationRepository(MedicationDatabase.getInstance(application).medicationDao())
+  private val pantryRepo = PantryRepository(PantryDatabase.getInstance(application).pantryDao())
   private val aiKeyVault = SecureAiKeyVault(application)
   private val aiClient = MarmotAiClient()
   private val audioEngine = PodAudioEngine()
@@ -419,6 +441,20 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
       medicationRepo.careRecordsFlow.collect { recordsList ->
         _uiState.update { ui ->
           ui.copy(medication = ui.medication.copy(careRecords = recordsList))
+        }
+      }
+    }
+    viewModelScope.launch {
+      pantryRepo.pantryItemsFlow.collect { list ->
+        _uiState.update { ui ->
+          ui.copy(pantry = ui.pantry.copy(items = list))
+        }
+      }
+    }
+    viewModelScope.launch {
+      pantryRepo.recipesFlow.collect { list ->
+        _uiState.update { ui ->
+          ui.copy(pantry = ui.pantry.copy(recipes = list))
         }
       }
     }
@@ -575,6 +611,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
       }
       PodScreen.CAR_CARE -> {}
       PodScreen.MEDICATION_CARE -> {}
+      PodScreen.PANTRY_CARE -> {}
       PodScreen.SOCIAL_PARTY -> {}
       PodScreen.LIFE_PROGRESS -> {}
       PodScreen.SETTINGS -> {
@@ -600,8 +637,9 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
             4 -> PodScreen.MAGNET_DETECTOR
             5 -> PodScreen.CAR_CARE
             6 -> PodScreen.MEDICATION_CARE
-            7 -> PodScreen.SOCIAL_PARTY
-            8 -> PodScreen.LIFE_PROGRESS
+            7 -> PodScreen.PANTRY_CARE
+            8 -> PodScreen.SOCIAL_PARTY
+            9 -> PodScreen.LIFE_PROGRESS
             else -> PodScreen.SETTINGS
           }
         openScreen(target)
@@ -653,6 +691,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
       }
       PodScreen.CAR_CARE -> {}
       PodScreen.MEDICATION_CARE -> {}
+      PodScreen.PANTRY_CARE -> {}
       PodScreen.SOCIAL_PARTY -> {
         when (state.socialParty.activeTab) {
           SocialPartyTab.LED -> setLedFullscreen(!state.socialParty.isLedFullscreen)
@@ -700,6 +739,11 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
           setMedicationTab(tabs[(curIdx - 1 + tabs.size) % tabs.size])
         }
       }
+      PodScreen.PANTRY_CARE -> {
+        val branches = PantryBranch.entries
+        val curIdx = branches.indexOf(state.pantry.activeBranch)
+        setPantryBranch(branches[(curIdx - 1 + branches.size) % branches.size])
+      }
       PodScreen.SOCIAL_PARTY -> {
         val tabs = SocialPartyTab.entries
         val curIdx = tabs.indexOf(state.socialParty.activeTab)
@@ -743,6 +787,11 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
           val curIdx = tabs.indexOf(state.medication.activeTab)
           setMedicationTab(tabs[(curIdx + 1) % tabs.size])
         }
+      }
+      PodScreen.PANTRY_CARE -> {
+        val branches = PantryBranch.entries
+        val curIdx = branches.indexOf(state.pantry.activeBranch)
+        setPantryBranch(branches[(curIdx + 1) % branches.size])
       }
       PodScreen.SOCIAL_PARTY -> {
         val tabs = SocialPartyTab.entries
@@ -806,6 +855,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
       }
       PodScreen.CAR_CARE -> {}
       PodScreen.MEDICATION_CARE -> {}
+      PodScreen.PANTRY_CARE -> {}
       PodScreen.SOCIAL_PARTY -> {}
       PodScreen.LIFE_PROGRESS -> {}
       PodScreen.SETTINGS -> {
@@ -1482,7 +1532,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
       }
   }
 
-  private fun pauseWorkoutTimer() {
+  fun pauseWorkoutTimer() {
     workoutJob?.cancel()
     workoutJob = null
     _uiState.update { it.copy(workout = it.workout.copy(isRunning = false)) }
@@ -1523,12 +1573,16 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
     viewModelScope.launch { prefsRepo.setFocusMinutes(clamped) }
   }
 
+  fun pauseFocusTimer() {
+    focusJob?.cancel()
+    focusJob = null
+    _uiState.update { it.copy(focus = it.focus.copy(isRunning = false)) }
+  }
+
   fun toggleFocusTimer() {
     triggerFeedback()
     if (_uiState.value.focus.isRunning) {
-      focusJob?.cancel()
-      focusJob = null
-      _uiState.update { it.copy(focus = it.focus.copy(isRunning = false)) }
+      pauseFocusTimer()
     } else {
       val startRemaining =
         if (_uiState.value.focus.isCompleted || _uiState.value.focus.remainingSeconds <= 0) {
@@ -1621,6 +1675,20 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
     if (next != settings.value.a4ReferenceHz) {
       triggerFeedback()
       viewModelScope.launch { prefsRepo.setA4ReferenceHz(next) }
+    }
+  }
+
+  fun applyDeviceSettings(
+    shellFinish: ShellFinish? = null,
+    wheelClickSound: Boolean? = null,
+    hapticsEnabled: Boolean? = null,
+    a4ReferenceHz: Int? = null,
+  ) {
+    viewModelScope.launch {
+      shellFinish?.let { prefsRepo.setShellFinish(it) }
+      wheelClickSound?.let { prefsRepo.setWheelClickSound(it) }
+      hapticsEnabled?.let { prefsRepo.setHapticsEnabled(it) }
+      a4ReferenceHz?.let { prefsRepo.setA4ReferenceHz(it.coerceIn(432, 446)) }
     }
   }
 
@@ -2495,6 +2563,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
             birthMonth = payload.birthMonth.coerceIn(1, 12),
             birthDay = payload.birthDay.coerceIn(1, 31),
             expectedLifespanYears = payload.expectedLifespanYears.coerceIn(30, 120),
+            pinOnHome = payload.pinOnHome ?: current.pinOnHome,
           )
         )
         "已更新人生进度与桌面小组件"
@@ -2503,6 +2572,241 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
         setHomeMotto(payload.newMotto.trim())
         "已更新主页欢迎语"
       }
+      is AiDraftPayload.MedicationProfileDraft -> {
+        saveMedicationProfile(
+          id = 0L,
+          name = payload.name,
+          relation = payload.relation,
+          conditions = payload.conditions,
+          allergyNote = payload.allergyNote,
+          doctorNote = payload.doctorNote,
+        )
+        setHealthBranch(HealthBranch.MEDICATION)
+        setMedicationTab(MedicationTab.PROFILE)
+        "已新建健康档案「${payload.name}」"
+      }
+      is AiDraftPayload.MedicationPlanDraft -> {
+        saveMedicationPlan(
+          MedicationPlanEntity(
+            profileId = payload.profileId,
+            name = payload.name.trim(),
+            dosageText = payload.dosageText.trim().ifBlank { "1 片" },
+            conditionTag = payload.conditionTag.trim().ifBlank { "日常保健" },
+            mealTimingName = payload.mealTimingName,
+            timesCsv = payload.timesCsv,
+            daysOfWeekCsv = payload.daysOfWeekCsv,
+            remainingStock = payload.remainingStock,
+            notes = payload.notes.trim(),
+            isEnabled = true,
+          )
+        )
+        selectMedicationProfile(payload.profileId)
+        setHealthBranch(HealthBranch.MEDICATION)
+        setMedicationTab(MedicationTab.TODAY)
+        "已添加用药计划「${payload.name}」并开启提醒"
+      }
+      is AiDraftPayload.MedicationIntakeDraft -> {
+        val plan = _uiState.value.medication.plans.firstOrNull { it.id == payload.planId }
+        if (plan != null) {
+          recordMedicationDose(
+            plan = plan,
+            dateKey = payload.dateKey,
+            scheduledTimeText = payload.scheduledTimeText,
+            status = payload.status,
+          )
+          selectMedicationProfile(plan.profileId)
+          setHealthBranch(HealthBranch.MEDICATION)
+          setMedicationTab(MedicationTab.TODAY)
+          "已记录「${plan.name}」${payload.scheduledTimeText} ${payload.status.label}"
+        } else {
+          "未找到对应药品计划，请重新查询后再试"
+        }
+      }
+      is AiDraftPayload.CareItemDraft -> {
+        val nextDue =
+          LoveCareMath.computeInitialNextDueMillis(
+            intervalDays = payload.intervalDays.coerceIn(1, 365),
+            reminderTimeText = payload.reminderTimeText,
+            startToday = payload.startToday,
+          )
+        saveCareItem(
+          CareItemEntity(
+            title = payload.titleText.trim().ifBlank { payload.category.label },
+            personName = payload.personName.trim().ifBlank { "孩子" },
+            categoryName = payload.categoryName,
+            intervalDays = payload.intervalDays.coerceIn(1, 365),
+            reminderTimeText = payload.reminderTimeText,
+            nextDueAtMillis = nextDue,
+            notes = payload.notes.trim(),
+            isEnabled = true,
+          )
+        )
+        setHealthBranch(HealthBranch.LOVE_CARE)
+        "已新建关爱提醒「${payload.titleText}」（每 ${payload.intervalDays} 天）"
+      }
+      is AiDraftPayload.CareCheckInDraft -> {
+        val item = _uiState.value.medication.careItems.firstOrNull { it.id == payload.itemId }
+        if (item != null) {
+          recordCareCheckIn(item = item, note = payload.note, photoPath = null)
+          setHealthBranch(HealthBranch.LOVE_CARE)
+          "已完成「${item.title}」打卡，下次提醒已顺延"
+        } else {
+          "未找到对应关爱事项，请重新查询后再试"
+        }
+      }
+      is AiDraftPayload.MedicationRestockDraft -> {
+        val plan = _uiState.value.medication.plans.firstOrNull { it.id == payload.planId }
+        if (plan != null) {
+          val delta = payload.addDelta.coerceIn(1, 500)
+          restockMedicationPlan(plan.id, delta)
+          selectMedicationProfile(plan.profileId)
+          setHealthBranch(HealthBranch.MEDICATION)
+          setMedicationTab(MedicationTab.PROFILE)
+          "已为「${plan.name}」补充 $delta 份库存"
+        } else {
+          "未找到对应药品计划，请重新查询后再试"
+        }
+      }
+      is AiDraftPayload.DeviceSettingsDraft -> {
+        val finish = payload.shellFinishName?.let { name -> runCatching { ShellFinish.valueOf(name) }.getOrNull() }
+        applyDeviceSettings(
+          shellFinish = finish,
+          wheelClickSound = payload.wheelClickSound,
+          hapticsEnabled = payload.hapticsEnabled,
+          a4ReferenceHz = payload.a4ReferenceHz,
+        )
+        "已应用新的机身设置"
+      }
+      is AiDraftPayload.PantryBatchDraft -> {
+        val now = System.currentTimeMillis()
+        payload.items.forEach { draft ->
+          val catalog = draft.catalogKey?.let { key -> FoodCatalog.entries.firstOrNull { it.key == key } }
+            ?: FoodCatalog.findMatch(draft.name)
+          val shelfDays = draft.shelfLifeDays.coerceIn(1, 1825)
+          savePantryItem(
+            PantryItemEntity(
+              name = draft.name.trim(),
+              categoryName = draft.categoryName,
+              storageZoneName = draft.storageZoneName,
+              quantity = draft.quantity.coerceAtLeast(0.1),
+              unit = draft.unit.trim().ifBlank { "份" },
+              addedAtMillis = now,
+              expiryAtMillis = PantryMath.computeExpiryMillis(now, shelfDays),
+              shelfLifeDays = shelfDays,
+              caloriesPer100g = draft.caloriesPer100g ?: catalog?.caloriesPer100g,
+              proteinG = draft.proteinG ?: catalog?.proteinG,
+              carbsG = draft.carbsG ?: catalog?.carbsG,
+              fatG = draft.fatG ?: catalog?.fatG,
+              nutritionTag = draft.nutritionTag.ifBlank { catalog?.nutritionTag.orEmpty() },
+              notes = draft.notes.trim(),
+              catalogKey = catalog?.key,
+            )
+          )
+        }
+        setPantryBranch(PantryBranch.INVENTORY)
+        if (payload.items.size == 1) {
+          "已放入「${payload.items.first().name}」"
+        } else {
+          "已批量放入 ${payload.items.size} 种食材"
+        }
+      }
+      is AiDraftPayload.PantryConsumeDraft -> {
+        payload.items.forEach { entry ->
+          if (entry.removeAll || entry.remainingAfter <= 0.001) {
+            deletePantryItem(entry.itemId)
+          } else {
+            adjustPantryItemQuantity(entry.itemId, -entry.consumeDelta)
+          }
+        }
+        setPantryBranch(PantryBranch.INVENTORY)
+        "已更新 ${payload.items.size} 种食材库存"
+      }
+      is AiDraftPayload.FamilyRecipeDraft -> {
+        saveFamilyRecipe(
+          FamilyRecipeEntity(
+            title = payload.dishTitle.trim(),
+            categoryName = payload.categoryName,
+            ingredientsText = payload.ingredientsText.trim(),
+            stepsText = payload.stepsText.trim(),
+            cookMinutes = payload.cookMinutes.coerceIn(1, 480),
+            servings = payload.servings.coerceIn(1, 20),
+            rating = payload.rating.coerceIn(1, 5),
+            tipsNote = payload.tipsNote.trim(),
+            isFavorite = payload.isFavorite,
+          )
+        )
+        setPantryBranch(PantryBranch.RECIPES)
+        "已将「${payload.dishTitle}」收入家庭菜谱本"
+      }
+    }
+  }
+
+  // --- Household Pantry & Family Recipes ---
+
+  fun setPantryBranch(branch: PantryBranch) {
+    triggerFeedback()
+    _uiState.update { it.copy(pantry = it.pantry.copy(activeBranch = branch)) }
+  }
+
+  fun savePantryItem(item: PantryItemEntity) {
+    if (item.name.isBlank()) return
+    triggerFeedback()
+    viewModelScope.launch {
+      pantryRepo.savePantryItem(item)
+    }
+  }
+
+  fun adjustPantryItemQuantity(itemId: Long, delta: Double) {
+    triggerFeedback()
+    viewModelScope.launch {
+      pantryRepo.adjustQuantity(itemId, delta)
+    }
+  }
+
+  fun deletePantryItem(itemId: Long) {
+    triggerFeedback()
+    viewModelScope.launch {
+      pantryRepo.deletePantryItem(itemId)
+    }
+  }
+
+  fun saveFamilyRecipe(recipe: FamilyRecipeEntity) {
+    if (recipe.title.isBlank()) return
+    triggerFeedback()
+    viewModelScope.launch {
+      pantryRepo.saveRecipe(recipe)
+    }
+  }
+
+  fun toggleRecipeFavorite(recipeId: Long, favorite: Boolean) {
+    triggerFeedback()
+    viewModelScope.launch {
+      pantryRepo.setRecipeFavorite(recipeId, favorite)
+    }
+  }
+
+  fun markRecipeCooked(recipeId: Long) {
+    triggerFeedback()
+    viewModelScope.launch {
+      pantryRepo.markRecipeCooked(recipeId)
+    }
+  }
+
+  fun deleteFamilyRecipe(recipeId: Long) {
+    triggerFeedback()
+    viewModelScope.launch {
+      val existing = pantryRepo.getRecipeById(recipeId)
+      if (existing?.photoPath != null) {
+        PantryPhotoStorage.deleteRecipePhotoFile(getApplication(), existing.photoPath)
+      }
+      pantryRepo.deleteRecipe(recipeId)
+    }
+  }
+
+  fun openAiWithOptionalPrompt(prompt: String?) {
+    setAiOverlayOpen(true)
+    if (!prompt.isNullOrBlank()) {
+      sendAiPrompt(prompt)
     }
   }
 
