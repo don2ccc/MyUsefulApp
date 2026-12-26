@@ -216,7 +216,7 @@ fun MedicationReportTab(
         )
       }
 
-      items(report.byMedication, key = { it.plan.id }) { row ->
+      items(report.byMedication, key = { "plan_${it.plan.id}" }) { row ->
         val barColor =
           when {
             row.expectedCount == 0 -> palette.lcdDivider
@@ -334,7 +334,7 @@ fun MedicationReportTab(
         )
       }
     } else {
-      items(logs.take(25), key = { it.id }) { log ->
+      items(logs.take(25), key = { "log_${it.id}" }) { log ->
         val isTaken = log.status == MedicationIntakeStatus.TAKEN
         TactileCard(shape = RoundedCornerShape(14.dp), lipHeight = 2.dp, modifier = Modifier.fillMaxWidth()) {
           Row(
