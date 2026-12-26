@@ -25,6 +25,9 @@ class MedicationReminderReceiver : BroadcastReceiver() {
             repo.getEnabledPlans().forEach { plan ->
               MedicationReminderScheduler.scheduleNextReminder(appContext, plan)
             }
+            repo.getEnabledCareItems().forEach { item ->
+              MedicationReminderScheduler.scheduleCareReminder(appContext, item)
+            }
           }
 
           MedicationReminderScheduler.ACTION_REMIND -> {
@@ -87,6 +90,25 @@ class MedicationReminderReceiver : BroadcastReceiver() {
                 dateKey = dateKey,
                 timeText = timeText,
               )
+            }
+          }
+
+          MedicationReminderScheduler.ACTION_CARE_REMIND -> {
+            val itemId = intent.getLongExtra(MedicationReminderScheduler.EXTRA_CARE_ITEM_ID, -1L)
+            if (itemId <= 0L) return@launch
+            val item = repo.getCareItemById(itemId) ?: return@launch
+            if (!item.isEnabled) return@launch
+            MedicationReminderScheduler.showCareNotification(appContext, item)
+          }
+
+          MedicationReminderScheduler.ACTION_CARE_SNOOZE -> {
+            val itemId = intent.getLongExtra(MedicationReminderScheduler.EXTRA_CARE_ITEM_ID, -1L)
+            val notifId = intent.getIntExtra(MedicationReminderScheduler.EXTRA_NOTIF_ID, -1)
+            if (notifId >= 0) {
+              NotificationManagerCompat.from(appContext).cancel(notifId)
+            }
+            if (itemId > 0L) {
+              MedicationReminderScheduler.scheduleCareSnooze(appContext, itemId)
             }
           }
         }

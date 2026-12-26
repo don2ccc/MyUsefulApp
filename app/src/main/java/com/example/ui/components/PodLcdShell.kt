@@ -92,7 +92,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ai.AiChatUiState
 import com.example.ai.AiProviderType
+import com.example.data.CareDueStatus
 import com.example.data.DoseDisplayStatus
+import com.example.data.LoveCareMath
 import com.example.data.MedicationAnalytics
 import com.example.data.PodSettingsState
 import com.example.life.LifeProgressMath
@@ -327,15 +329,33 @@ fun PodMainMenuScreen(
 
   val medProfile = uiState.medication.selectedProfile
   val medBadge =
-    remember(medProfile, uiState.medication.plans, uiState.medication.logs) {
-      if (medProfile == null) {
-        "建立档案"
-      } else {
-        val plans = uiState.medication.plans.filter { it.profileId == medProfile.id }
-        val logs = uiState.medication.logs.filter { it.profileId == medProfile.id }
-        val today = MedicationAnalytics.buildDaySchedule(plans, logs)
-        if (today.isEmpty()) "待添药"
-        else "今日 ${today.count { it.status == DoseDisplayStatus.TAKEN }}/${today.size}"
+    remember(
+      medProfile,
+      uiState.medication.plans,
+      uiState.medication.logs,
+      uiState.medication.careItems,
+    ) {
+      val medToday =
+        if (medProfile != null) {
+          val plans = uiState.medication.plans.filter { it.profileId == medProfile.id }
+          val logs = uiState.medication.logs.filter { it.profileId == medProfile.id }
+          MedicationAnalytics.buildDaySchedule(plans, logs)
+        } else {
+          emptyList()
+        }
+      val careItems = uiState.medication.careItems.filter { it.isEnabled }
+      val careDueCount =
+        careItems.count {
+          val status = LoveCareMath.dueStatusOf(it)
+          status == CareDueStatus.OVERDUE || status == CareDueStatus.DUE_TODAY
+        }
+      when {
+        medToday.isNotEmpty() ->
+          "今日 ${medToday.count { it.status == DoseDisplayStatus.TAKEN }}/${medToday.size}"
+        careDueCount > 0 -> "关爱待办 $careDueCount"
+        careItems.isNotEmpty() -> "关爱 ${careItems.size} 项"
+        medProfile != null -> "待添药"
+        else -> "建立档案"
       }
     }
 
@@ -424,8 +444,8 @@ fun PodMainMenuScreen(
       HomeToolItem(
         id = "medication",
         screen = PodScreen.MEDICATION_CARE,
-        title = "用药守护",
-        subtitle = "提醒打卡 · 报表",
+        title = "健康助手",
+        subtitle = "用药守护 · 爱心关爱",
         badgeText = medBadge,
         category = HomeToolCategory.HEALTH,
         icon = Icons.Rounded.Medication,

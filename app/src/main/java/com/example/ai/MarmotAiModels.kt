@@ -53,7 +53,7 @@ object MarmotAiToolRegistry {
       1. 用简洁友好的中文回答用户的日常问题与工具箱使用问题。
       2. 当用户的需求可以通过 Marmot Kit 已有工具直接完成时，主动调用对应工具，不要只口头指导。
          可用查询/操作工具清单：
-         - open_tool: 打开指定模块或子标签页（音乐助手、户外助手、锻炼助手、AR测距、磁场探测、爱车养护、社交场合、人生进度、机身设置）
+         - open_tool: 打开指定模块或子标签页（音乐助手、户外助手、锻炼助手、AR测距、磁场探测、爱车养护、健康助手/用药守护/爱心关爱、社交场合、人生进度、机身设置）
          - show_led_marquee: 设定并点亮全屏纯黑 LED 手持弹幕（接机、演唱会、酒吧吵闹沟通、后车提示）
          - roll_dice: 摇 1 或 2 颗纯随机骰子（支持盖盅隐藏）
          - control_metronome: 设置节拍器 BPM 与拍号并启停
@@ -105,7 +105,7 @@ object MarmotAiToolRegistry {
                 ),
               "sub_tab" to
                 propString(
-                  "可选子标签：LED/DICE/BOTTLE/BOMB/TUNER/METRONOME/WORKOUT/FOCUS/HEALTH/RADAR/LOGS/EXPENSES/TODAY/REPORT/PROFILE/TELEMETRY/COMPASS/WAYPOINTS",
+                  "可选子标签：LED/DICE/BOTTLE/BOMB/TUNER/METRONOME/WORKOUT/FOCUS/HEALTH/RADAR/LOGS/EXPENSES/TODAY/REPORT/PROFILE/LOVE_CARE/TELEMETRY/COMPASS/WAYPOINTS",
                 ),
             ),
           required = listOf("screen"),

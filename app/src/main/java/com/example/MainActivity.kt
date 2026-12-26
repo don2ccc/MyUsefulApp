@@ -63,6 +63,7 @@ import com.example.ui.screens.ProductivityScreen
 import com.example.ui.screens.SocialPartyScreen
 import com.example.ui.theme.LocalPodPalette
 import com.example.ui.theme.PocketPodTheme
+import com.example.viewmodel.HealthBranch
 import com.example.viewmodel.PocketPodViewModel
 import com.example.viewmodel.PodScreen
 import com.example.widget.LifeProgressWidgetProvider
@@ -89,7 +90,15 @@ class MainActivity : ComponentActivity() {
     val target = intent?.getStringExtra(LifeProgressWidgetProvider.EXTRA_OPEN_SCREEN)
     when (target) {
       LifeProgressWidgetProvider.TARGET_LIFE_PROGRESS -> vm.openScreen(PodScreen.LIFE_PROGRESS)
-      MedicationReminderScheduler.TARGET_MEDICATION_CARE -> vm.openScreen(PodScreen.MEDICATION_CARE)
+      MedicationReminderScheduler.TARGET_MEDICATION_CARE -> {
+        val branchExtra = intent.getStringExtra(MedicationReminderScheduler.EXTRA_HEALTH_BRANCH)
+        if (branchExtra == MedicationReminderScheduler.BRANCH_LOVE_CARE) {
+          vm.setHealthBranch(HealthBranch.LOVE_CARE)
+        } else {
+          vm.setHealthBranch(HealthBranch.MEDICATION)
+        }
+        vm.openScreen(PodScreen.MEDICATION_CARE)
+      }
     }
   }
 }
@@ -308,6 +317,7 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
               PodScreen.MEDICATION_CARE ->
                 MedicationScreen(
                   state = uiState.medication,
+                  onSelectBranch = viewModel::setHealthBranch,
                   onSelectTab = viewModel::setMedicationTab,
                   onSelectProfile = viewModel::selectMedicationProfile,
                   onSaveProfile = viewModel::saveMedicationProfile,
@@ -319,6 +329,11 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
                   onRecordDose = viewModel::recordMedicationDose,
                   onUndoDoseLog = viewModel::undoMedicationDoseLog,
                   onDeleteLog = viewModel::deleteMedicationLog,
+                  onSaveCareItem = viewModel::saveCareItem,
+                  onToggleCareItemEnabled = viewModel::setCareItemEnabled,
+                  onDeleteCareItem = viewModel::deleteCareItem,
+                  onRecordCareCheckIn = viewModel::recordCareCheckIn,
+                  onDeleteCareRecord = viewModel::deleteCareRecord,
                 )
               PodScreen.SOCIAL_PARTY ->
                 SocialPartyScreen(

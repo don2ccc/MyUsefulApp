@@ -9,6 +9,8 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Update
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -63,6 +65,44 @@ interface MedicationDao {
 
   @Query("DELETE FROM med_intake_logs WHERE id = :logId")
   suspend fun deleteLogById(logId: Long)
+
+  // --- Love Care Items & Photo Records ---
+
+  @Query("SELECT * FROM care_items ORDER BY nextDueAtMillis ASC, createdAtMillis ASC")
+  fun observeCareItems(): Flow<List<CareItemEntity>>
+
+  @Query("SELECT * FROM care_items WHERE isEnabled = 1")
+  suspend fun getEnabledCareItems(): List<CareItemEntity>
+
+  @Query("SELECT * FROM care_items WHERE id = :itemId LIMIT 1")
+  suspend fun getCareItemById(itemId: Long): CareItemEntity?
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun insertCareItem(item: CareItemEntity): Long
+
+  @Update
+  suspend fun updateCareItem(item: CareItemEntity)
+
+  @Query("UPDATE care_items SET isEnabled = :enabled WHERE id = :itemId")
+  suspend fun setCareItemEnabled(itemId: Long, enabled: Boolean)
+
+  @Query("UPDATE care_items SET lastDoneAtMillis = :lastDoneMillis, nextDueAtMillis = :nextDueMillis WHERE id = :itemId")
+  suspend fun updateCareItemSchedule(itemId: Long, lastDoneMillis: Long, nextDueMillis: Long)
+
+  @Query("DELETE FROM care_items WHERE id = :itemId")
+  suspend fun deleteCareItemById(itemId: Long)
+
+  @Query("SELECT * FROM care_records ORDER BY recordedAtMillis DESC, id DESC")
+  fun observeCareRecords(): Flow<List<CareRecordEntity>>
+
+  @Query("SELECT photoPath FROM care_records WHERE itemId = :itemId AND photoPath IS NOT NULL")
+  suspend fun getCarePhotoPathsForItem(itemId: Long): List<String>
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun insertCareRecord(record: CareRecordEntity): Long
+
+  @Query("DELETE FROM care_records WHERE id = :recordId")
+  suspend fun deleteCareRecordById(recordId: Long)
 }
 
 @Database(
@@ -70,8 +110,10 @@ interface MedicationDao {
     MedicationProfileEntity::class,
     MedicationPlanEntity::class,
     MedicationIntakeLogEntity::class,
+    CareItemEntity::class,
+    CareRecordEntity::class,
   ],
-  version = 1,
+  version = 2,
   exportSchema = false,
 )
 abstract class MedicationDatabase : RoomDatabase() {
@@ -81,13 +123,52 @@ abstract class MedicationDatabase : RoomDatabase() {
     @Volatile
     private var INSTANCE: MedicationDatabase? = null
 
+    private val MIGRATION_1_2 =
+      object : Migration(1, 2) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `care_items` (
+              `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+              `title` TEXT NOT NULL,
+              `personName` TEXT NOT NULL,
+              `categoryName` TEXT NOT NULL,
+              `intervalDays` INTEGER NOT NULL,
+              `reminderTimeText` TEXT NOT NULL,
+              `lastDoneAtMillis` INTEGER,
+              `nextDueAtMillis` INTEGER NOT NULL,
+              `notes` TEXT NOT NULL,
+              `isEnabled` INTEGER NOT NULL,
+              `createdAtMillis` INTEGER NOT NULL
+            )
+            """.trimIndent(),
+          )
+          db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `care_records` (
+              `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+              `itemId` INTEGER NOT NULL,
+              `itemTitleSnapshot` TEXT NOT NULL,
+              `personSnapshot` TEXT NOT NULL,
+              `note` TEXT NOT NULL,
+              `photoPath` TEXT,
+              `recordedAtMillis` INTEGER NOT NULL,
+              FOREIGN KEY(`itemId`) REFERENCES `care_items`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent(),
+          )
+          db.execSQL("CREATE INDEX IF NOT EXISTS `index_care_records_itemId` ON `care_records` (`itemId`)")
+          db.execSQL("CREATE INDEX IF NOT EXISTS `index_care_records_recordedAtMillis` ON `care_records` (`recordedAtMillis`)")
+        }
+      }
+
     fun getInstance(context: Context): MedicationDatabase =
       INSTANCE ?: synchronized(this) {
         INSTANCE ?: Room.databaseBuilder(
           context.applicationContext,
           MedicationDatabase::class.java,
           "marmot_medication.db",
-        ).build().also { INSTANCE = it }
+        ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
       }
   }
 }
@@ -96,6 +177,8 @@ class MedicationRepository(private val dao: MedicationDao) {
   val profilesFlow: Flow<List<MedicationProfileEntity>> = dao.observeProfiles()
   val allPlansFlow: Flow<List<MedicationPlanEntity>> = dao.observeAllPlans()
   val allLogsFlow: Flow<List<MedicationIntakeLogEntity>> = dao.observeAllLogs()
+  val careItemsFlow: Flow<List<CareItemEntity>> = dao.observeCareItems()
+  val careRecordsFlow: Flow<List<CareRecordEntity>> = dao.observeCareRecords()
 
   suspend fun saveProfile(profile: MedicationProfileEntity): Long =
     if (profile.id == 0L) {
@@ -185,4 +268,52 @@ class MedicationRepository(private val dao: MedicationDao) {
   }
 
   suspend fun deleteLog(logId: Long) = dao.deleteLogById(logId)
+
+  // --- Love Care Repository Helpers ---
+
+  suspend fun getEnabledCareItems(): List<CareItemEntity> = dao.getEnabledCareItems()
+
+  suspend fun getCareItemById(itemId: Long): CareItemEntity? = dao.getCareItemById(itemId)
+
+  suspend fun saveCareItem(item: CareItemEntity): Long =
+    if (item.id == 0L) {
+      dao.insertCareItem(item)
+    } else {
+      dao.updateCareItem(item)
+      item.id
+    }
+
+  suspend fun setCareItemEnabled(itemId: Long, enabled: Boolean) = dao.setCareItemEnabled(itemId, enabled)
+
+  suspend fun getCarePhotoPathsForItem(itemId: Long): List<String> = dao.getCarePhotoPathsForItem(itemId)
+
+  suspend fun deleteCareItem(itemId: Long) = dao.deleteCareItemById(itemId)
+
+  suspend fun recordCareCheckIn(
+    item: CareItemEntity,
+    note: String,
+    photoPath: String?,
+    recordedAtMillis: Long = System.currentTimeMillis(),
+  ): Pair<Long, Long> {
+    val record =
+      CareRecordEntity(
+        itemId = item.id,
+        itemTitleSnapshot = item.title,
+        personSnapshot = item.personName,
+        note = note.trim(),
+        photoPath = photoPath,
+        recordedAtMillis = recordedAtMillis,
+      )
+    val recordId = dao.insertCareRecord(record)
+    val nextDue =
+      LoveCareMath.computeNextDueMillis(
+        intervalDays = item.intervalDays,
+        reminderTimeText = item.reminderTimeText,
+        fromMillis = recordedAtMillis,
+      )
+    dao.updateCareItemSchedule(item.id, recordedAtMillis, nextDue)
+    return recordId to nextDue
+  }
+
+  suspend fun deleteCareRecord(recordId: Long) = dao.deleteCareRecordById(recordId)
 }

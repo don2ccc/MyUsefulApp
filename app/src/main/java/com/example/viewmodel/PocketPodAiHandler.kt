@@ -71,7 +71,13 @@ object PocketPodAiHandler {
       PodScreen.CAR_CARE ->
         runCatching { CarCareTab.valueOf(subTab) }.getOrNull()?.let(vm::setCarCareTab)
       PodScreen.MEDICATION_CARE ->
-        runCatching { MedicationTab.valueOf(subTab) }.getOrNull()?.let(vm::setMedicationTab)
+        when (subTab) {
+          "LOVE_CARE" -> vm.setHealthBranch(HealthBranch.LOVE_CARE)
+          "TODAY", "REPORT", "PROFILE" -> {
+            vm.setHealthBranch(HealthBranch.MEDICATION)
+            vm.setMedicationTab(MedicationTab.valueOf(subTab))
+          }
+        }
       PodScreen.PRODUCTIVITY ->
         when (subTab) {
           "HEALTH" -> vm.setProductivityTab(ProductivityTab.HEALTH)

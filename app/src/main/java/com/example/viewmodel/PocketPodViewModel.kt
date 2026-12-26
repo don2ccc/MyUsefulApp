@@ -22,6 +22,9 @@ import com.example.data.CarCareDatabase
 import com.example.data.CarCareRepository
 import com.example.data.CarMaintenanceLogEntity
 import com.example.data.CarPhotoStorage
+import com.example.data.CareItemEntity
+import com.example.data.CarePhotoStorage
+import com.example.data.CareRecordEntity
 import com.example.data.LifeProgressConfig
 import com.example.data.LocationWaypointRecord
 import com.example.data.MedicationAnalytics
@@ -67,7 +70,7 @@ enum class PodScreen(val title: String, val badge: String) {
   AR_MEASURE("AR 测距仪", "AR"),
   MAGNET_DETECTOR("磁场探测", "MAG"),
   CAR_CARE("爱车养护", "AUTO"),
-  MEDICATION_CARE("用药守护", "MED"),
+  MEDICATION_CARE("健康助手", "CARE"),
   SOCIAL_PARTY("社交场合", "PARTY"),
   LIFE_PROGRESS("人生进度", "LIFE"),
   SETTINGS("机身设置", "SETUP"),
@@ -206,6 +209,11 @@ data class CarCareUiState(
     get() = vehicles.firstOrNull { it.id == selectedVehicleId } ?: vehicles.firstOrNull()
 }
 
+enum class HealthBranch(val label: String) {
+  MEDICATION("用药守护"),
+  LOVE_CARE("爱心关爱"),
+}
+
 enum class MedicationTab(val label: String) {
   TODAY("今日打卡"),
   REPORT("用药报表"),
@@ -213,11 +221,14 @@ enum class MedicationTab(val label: String) {
 }
 
 data class MedicationUiState(
+  val activeBranch: HealthBranch = HealthBranch.MEDICATION,
   val activeTab: MedicationTab = MedicationTab.TODAY,
   val profiles: List<MedicationProfileEntity> = emptyList(),
   val selectedProfileId: Long? = null,
   val plans: List<MedicationPlanEntity> = emptyList(),
   val logs: List<MedicationIntakeLogEntity> = emptyList(),
+  val careItems: List<CareItemEntity> = emptyList(),
+  val careRecords: List<CareRecordEntity> = emptyList(),
 ) {
   val selectedProfile: MedicationProfileEntity?
     get() = profiles.firstOrNull { it.id == selectedProfileId } ?: profiles.firstOrNull()
@@ -394,6 +405,20 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
       medicationRepo.allLogsFlow.collect { logsList ->
         _uiState.update { ui ->
           ui.copy(medication = ui.medication.copy(logs = logsList))
+        }
+      }
+    }
+    viewModelScope.launch {
+      medicationRepo.careItemsFlow.collect { itemsList ->
+        _uiState.update { ui ->
+          ui.copy(medication = ui.medication.copy(careItems = itemsList))
+        }
+      }
+    }
+    viewModelScope.launch {
+      medicationRepo.careRecordsFlow.collect { recordsList ->
+        _uiState.update { ui ->
+          ui.copy(medication = ui.medication.copy(careRecords = recordsList))
         }
       }
     }
@@ -669,9 +694,11 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
         setCarCareTab(tabs[(curIdx - 1 + tabs.size) % tabs.size])
       }
       PodScreen.MEDICATION_CARE -> {
-        val tabs = MedicationTab.entries
-        val curIdx = tabs.indexOf(state.medication.activeTab)
-        setMedicationTab(tabs[(curIdx - 1 + tabs.size) % tabs.size])
+        if (state.medication.activeBranch == HealthBranch.MEDICATION) {
+          val tabs = MedicationTab.entries
+          val curIdx = tabs.indexOf(state.medication.activeTab)
+          setMedicationTab(tabs[(curIdx - 1 + tabs.size) % tabs.size])
+        }
       }
       PodScreen.SOCIAL_PARTY -> {
         val tabs = SocialPartyTab.entries
@@ -711,9 +738,11 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
         setCarCareTab(tabs[(curIdx + 1) % tabs.size])
       }
       PodScreen.MEDICATION_CARE -> {
-        val tabs = MedicationTab.entries
-        val curIdx = tabs.indexOf(state.medication.activeTab)
-        setMedicationTab(tabs[(curIdx + 1) % tabs.size])
+        if (state.medication.activeBranch == HealthBranch.MEDICATION) {
+          val tabs = MedicationTab.entries
+          val curIdx = tabs.indexOf(state.medication.activeTab)
+          setMedicationTab(tabs[(curIdx + 1) % tabs.size])
+        }
       }
       PodScreen.SOCIAL_PARTY -> {
         val tabs = SocialPartyTab.entries
@@ -1834,6 +1863,86 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
     triggerFeedback()
     viewModelScope.launch {
       medicationRepo.deleteLog(logId)
+    }
+  }
+
+  // --- Health Assistant Branch & Love Care ---
+
+  fun setHealthBranch(branch: HealthBranch) {
+    if (_uiState.value.medication.activeBranch != branch) {
+      triggerFeedback()
+      _uiState.update { it.copy(medication = it.medication.copy(activeBranch = branch)) }
+    }
+  }
+
+  fun saveCareItem(item: CareItemEntity) {
+    if (item.title.isBlank()) return
+    val appContext = getApplication<Application>()
+    triggerFeedback()
+    viewModelScope.launch {
+      val savedId = medicationRepo.saveCareItem(item)
+      val savedItem = item.copy(id = savedId)
+      MedicationReminderScheduler.ensureNotificationChannel(appContext)
+      if (savedItem.isEnabled) {
+        MedicationReminderScheduler.scheduleCareReminder(appContext, savedItem)
+      } else {
+        MedicationReminderScheduler.cancelCareReminder(appContext, savedId)
+      }
+    }
+  }
+
+  fun setCareItemEnabled(itemId: Long, enabled: Boolean) {
+    val appContext = getApplication<Application>()
+    triggerFeedback()
+    viewModelScope.launch {
+      medicationRepo.setCareItemEnabled(itemId, enabled)
+      val item = medicationRepo.getCareItemById(itemId)
+      if (item != null && enabled) {
+        MedicationReminderScheduler.scheduleCareReminder(appContext, item)
+      } else {
+        MedicationReminderScheduler.cancelCareReminder(appContext, itemId)
+      }
+    }
+  }
+
+  fun deleteCareItem(itemId: Long) {
+    val appContext = getApplication<Application>()
+    triggerFeedback()
+    viewModelScope.launch {
+      MedicationReminderScheduler.cancelCareReminder(appContext, itemId)
+      val photoPaths = medicationRepo.getCarePhotoPathsForItem(itemId)
+      medicationRepo.deleteCareItem(itemId)
+      photoPaths.forEach { CarePhotoStorage.deleteCarePhotoFile(appContext, it) }
+    }
+  }
+
+  fun recordCareCheckIn(item: CareItemEntity, note: String, photoPath: String?) {
+    val appContext = getApplication<Application>()
+    val now = System.currentTimeMillis()
+    triggerFeedback()
+    viewModelScope.launch {
+      val (_, nextDue) =
+        medicationRepo.recordCareCheckIn(
+          item = item,
+          note = note,
+          photoPath = photoPath,
+          recordedAtMillis = now,
+        )
+      if (item.isEnabled) {
+        MedicationReminderScheduler.scheduleCareReminder(
+          appContext,
+          item.copy(lastDoneAtMillis = now, nextDueAtMillis = nextDue),
+        )
+      }
+    }
+  }
+
+  fun deleteCareRecord(record: CareRecordEntity) {
+    val appContext = getApplication<Application>()
+    triggerFeedback()
+    viewModelScope.launch {
+      medicationRepo.deleteCareRecord(record.id)
+      CarePhotoStorage.deleteCarePhotoFile(appContext, record.photoPath)
     }
   }
 

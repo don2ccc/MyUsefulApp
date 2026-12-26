@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Medication
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -73,6 +74,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.data.CareItemEntity
+import com.example.data.CareRecordEntity
 import com.example.data.DoseDisplayStatus
 import com.example.data.MedicationAnalytics
 import com.example.data.MedicationIntakeLogEntity
@@ -90,6 +93,7 @@ import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.LocalPodPalette
 import com.example.ui.theme.TabularDisplayStyle
 import com.example.ui.theme.TabularSmallStyle
+import com.example.viewmodel.HealthBranch
 import com.example.viewmodel.MedicationTab
 import com.example.viewmodel.MedicationUiState
 import java.text.SimpleDateFormat
@@ -99,6 +103,7 @@ import java.util.Locale
 @Composable
 fun MedicationScreen(
   state: MedicationUiState,
+  onSelectBranch: (HealthBranch) -> Unit = {},
   onSelectTab: (MedicationTab) -> Unit,
   onSelectProfile: (Long) -> Unit,
   onSaveProfile: (id: Long, name: String, relation: String, conditions: String, allergyNote: String, doctorNote: String) -> Unit,
@@ -110,6 +115,11 @@ fun MedicationScreen(
   onRecordDose: (MedicationPlanEntity, String, String, MedicationIntakeStatus) -> Unit,
   onUndoDoseLog: (MedicationIntakeLogEntity) -> Unit,
   onDeleteLog: (Long) -> Unit,
+  onSaveCareItem: (CareItemEntity) -> Unit = {},
+  onToggleCareItemEnabled: (itemId: Long, enabled: Boolean) -> Unit = { _, _ -> },
+  onDeleteCareItem: (Long) -> Unit = {},
+  onRecordCareCheckIn: (CareItemEntity, String, String?) -> Unit = { _, _, _ -> },
+  onDeleteCareRecord: (CareRecordEntity) -> Unit = {},
 ) {
   val context = LocalContext.current
   val palette = LocalPodPalette.current
@@ -179,36 +189,64 @@ fun MedicationScreen(
     )
   }
 
-  if (selectedProfile == null) {
-    MedicationEmptyOnboarding(
-      onCreateProfile = { showAddProfileDialog = true },
-    )
-    return
-  }
-
-  val profilePlans = remember(state.plans, selectedProfile.id) {
-    state.plans.filter { it.profileId == selectedProfile.id }
-  }
-  val profileLogs = remember(state.logs, selectedProfile.id) {
-    state.logs.filter { it.profileId == selectedProfile.id }
-  }
-
-  val nowMillis = System.currentTimeMillis()
-  val todaySchedule = remember(profilePlans, profileLogs) {
-    MedicationAnalytics.buildDaySchedule(profilePlans, profileLogs, nowMillis)
-  }
-  val nextDose = remember(profilePlans, profileLogs) {
-    MedicationAnalytics.findNextUpcomingDose(profilePlans, profileLogs, nowMillis)
-  }
-  val weekReport = remember(profilePlans, profileLogs) {
-    MedicationAnalytics.computeAdherenceReport(profilePlans, profileLogs, windowDays = 7, nowMillis = nowMillis)
-  }
-
   Column(
     modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp),
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    // Profile switcher + quick add medication button
+    HealthBranchSwitcher(
+      activeBranch = state.activeBranch,
+      onSelectBranch = onSelectBranch,
+    )
+
+    AnimatedContent(
+      targetState = state.activeBranch,
+      transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(120)) },
+      label = "healthBranchTransition",
+      modifier = Modifier.weight(1f).fillMaxWidth(),
+    ) { branch ->
+      when (branch) {
+        HealthBranch.LOVE_CARE ->
+          LoveCareBranchContent(
+            items = state.careItems,
+            records = state.careRecords,
+            hasNotifPermission = hasNotifPermission,
+            onRequestNotifPermission = requestNotifPermission,
+            onSaveItem = onSaveCareItem,
+            onToggleItemEnabled = onToggleCareItemEnabled,
+            onDeleteItem = onDeleteCareItem,
+            onRecordCheckIn = onRecordCareCheckIn,
+            onDeleteRecord = onDeleteCareRecord,
+          )
+
+        HealthBranch.MEDICATION -> {
+          if (selectedProfile == null) {
+            MedicationEmptyOnboarding(
+              onCreateProfile = { showAddProfileDialog = true },
+            )
+          } else {
+            val profilePlans = remember(state.plans, selectedProfile.id) {
+              state.plans.filter { it.profileId == selectedProfile.id }
+            }
+            val profileLogs = remember(state.logs, selectedProfile.id) {
+              state.logs.filter { it.profileId == selectedProfile.id }
+            }
+
+            val nowMillis = System.currentTimeMillis()
+            val todaySchedule = remember(profilePlans, profileLogs) {
+              MedicationAnalytics.buildDaySchedule(profilePlans, profileLogs, nowMillis)
+            }
+            val nextDose = remember(profilePlans, profileLogs) {
+              MedicationAnalytics.findNextUpcomingDose(profilePlans, profileLogs, nowMillis)
+            }
+            val weekReport = remember(profilePlans, profileLogs) {
+              MedicationAnalytics.computeAdherenceReport(profilePlans, profileLogs, windowDays = 7, nowMillis = nowMillis)
+            }
+
+            Column(
+              modifier = Modifier.fillMaxSize(),
+              verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              // Profile switcher + quick add medication button
     Row(
       modifier = Modifier.fillMaxWidth(),
       verticalAlignment = Alignment.CenterVertically,
@@ -353,6 +391,85 @@ fun MedicationScreen(
             onRestockPlan = onRestockPlan,
             onDeletePlan = onDeletePlan,
           )
+      }
+    }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun HealthBranchSwitcher(
+  activeBranch: HealthBranch,
+  onSelectBranch: (HealthBranch) -> Unit,
+) {
+  val palette = LocalPodPalette.current
+  RecessedInstrumentWell(
+    cornerRadius = 15.dp,
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(4.dp),
+      horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      HealthBranch.entries.forEach { branch ->
+        val selected = activeBranch == branch
+        val isLove = branch == HealthBranch.LOVE_CARE
+        val faceColor =
+          when {
+            !selected -> Color.Transparent
+            isLove -> palette.accentWarning
+            else -> palette.accentPrimary
+          }
+        val lipColor =
+          when {
+            !selected -> Color.Transparent
+            isLove -> palette.tertiaryLip
+            else -> palette.primaryLip
+          }
+        Box(
+          modifier =
+            Modifier.weight(1f)
+              .height(48.dp)
+              .clip(RoundedCornerShape(11.dp))
+              .then(
+                if (selected) {
+                  Modifier.background(lipColor).padding(bottom = 2.5.dp)
+                } else Modifier
+              )
+              .clickable { onSelectBranch(branch) }
+              .testTag(
+                if (isLove) "health_branch_love_care" else "health_branch_medication"
+              ),
+          contentAlignment = Alignment.Center,
+        ) {
+          Row(
+            modifier =
+              Modifier.fillMaxSize()
+                .clip(RoundedCornerShape(11.dp))
+                .background(faceColor),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+          ) {
+            Icon(
+              imageVector = if (isLove) Icons.Rounded.Favorite else Icons.Rounded.Medication,
+              contentDescription = null,
+              tint = if (selected) Color.White else palette.lcdTextSecondary,
+              modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+              text = branch.label,
+              fontSize = 13.sp,
+              fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+              color = if (selected) Color.White else palette.lcdTextSecondary,
+              maxLines = 1,
+            )
+          }
+        }
       }
     }
   }
