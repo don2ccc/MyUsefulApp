@@ -70,6 +70,8 @@ object PocketPodAiHandler {
         runCatching { OutdoorPage.valueOf(subTab) }.getOrNull()?.let(vm::setOutdoorPage)
       PodScreen.CAR_CARE ->
         runCatching { CarCareTab.valueOf(subTab) }.getOrNull()?.let(vm::setCarCareTab)
+      PodScreen.MEDICATION_CARE ->
+        runCatching { MedicationTab.valueOf(subTab) }.getOrNull()?.let(vm::setMedicationTab)
       PodScreen.PRODUCTIVITY ->
         when (subTab) {
           "HEALTH" -> vm.setProductivityTab(ProductivityTab.HEALTH)

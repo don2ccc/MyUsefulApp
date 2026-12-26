@@ -97,6 +97,7 @@ object MarmotAiToolRegistry {
                     "AR_MEASURE",
                     "MAGNET_DETECTOR",
                     "CAR_CARE",
+                    "MEDICATION_CARE",
                     "SOCIAL_PARTY",
                     "LIFE_PROGRESS",
                     "SETTINGS",
@@ -104,7 +105,7 @@ object MarmotAiToolRegistry {
                 ),
               "sub_tab" to
                 propString(
-                  "可选子标签：LED/DICE/BOTTLE/BOMB/TUNER/METRONOME/WORKOUT/FOCUS/HEALTH/RADAR/LOGS/EXPENSES/TELEMETRY/COMPASS/WAYPOINTS",
+                  "可选子标签：LED/DICE/BOTTLE/BOMB/TUNER/METRONOME/WORKOUT/FOCUS/HEALTH/RADAR/LOGS/EXPENSES/TODAY/REPORT/PROFILE/TELEMETRY/COMPASS/WAYPOINTS",
                 ),
             ),
           required = listOf("screen"),

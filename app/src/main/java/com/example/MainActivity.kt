@@ -44,6 +44,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.medication.MedicationReminderScheduler
 import com.example.ui.components.LcdBezelContainer
 import com.example.ui.components.MarmotAiFloatingButton
 import com.example.ui.components.MarmotAiGlassChatOverlay
@@ -55,6 +56,7 @@ import com.example.ui.screens.CarCareScreen
 import com.example.ui.screens.FullscreenLedMarqueeOverlay
 import com.example.ui.screens.LifeProgressScreen
 import com.example.ui.screens.MagneticDetectorScreen
+import com.example.ui.screens.MedicationScreen
 import com.example.ui.screens.MusicStudioScreen
 import com.example.ui.screens.OutdoorLabScreen
 import com.example.ui.screens.ProductivityScreen
@@ -85,8 +87,9 @@ class MainActivity : ComponentActivity() {
 
   private fun handleWidgetIntent(intent: Intent?, vm: PocketPodViewModel) {
     val target = intent?.getStringExtra(LifeProgressWidgetProvider.EXTRA_OPEN_SCREEN)
-    if (target == LifeProgressWidgetProvider.TARGET_LIFE_PROGRESS) {
-      vm.openScreen(PodScreen.LIFE_PROGRESS)
+    when (target) {
+      LifeProgressWidgetProvider.TARGET_LIFE_PROGRESS -> vm.openScreen(PodScreen.LIFE_PROGRESS)
+      MedicationReminderScheduler.TARGET_MEDICATION_CARE -> vm.openScreen(PodScreen.MEDICATION_CARE)
     }
   }
 }
@@ -301,6 +304,21 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
                   onDeleteVehicle = viewModel::deleteCarVehicle,
                   onSaveLog = viewModel::saveCarMaintenanceLog,
                   onDeleteLog = viewModel::deleteCarMaintenanceLog,
+                )
+              PodScreen.MEDICATION_CARE ->
+                MedicationScreen(
+                  state = uiState.medication,
+                  onSelectTab = viewModel::setMedicationTab,
+                  onSelectProfile = viewModel::selectMedicationProfile,
+                  onSaveProfile = viewModel::saveMedicationProfile,
+                  onDeleteProfile = viewModel::deleteMedicationProfile,
+                  onSavePlan = viewModel::saveMedicationPlan,
+                  onTogglePlanEnabled = viewModel::setMedicationPlanEnabled,
+                  onRestockPlan = viewModel::restockMedicationPlan,
+                  onDeletePlan = viewModel::deleteMedicationPlan,
+                  onRecordDose = viewModel::recordMedicationDose,
+                  onUndoDoseLog = viewModel::undoMedicationDoseLog,
+                  onDeleteLog = viewModel::deleteMedicationLog,
                 )
               PodScreen.SOCIAL_PARTY ->
                 SocialPartyScreen(

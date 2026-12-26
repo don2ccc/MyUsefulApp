@@ -55,4 +55,7 @@
     <string name="mag_haptic_cue">震动脉冲</string>
     <string name="life_widget_label">Marmot Kit · 人生进度条</string>
     <string name="life_widget_description">极简黑白风格桌面今日、今年与预估寿命进度条，纯本地计算。</string>
+    <string name="menu_medication">用药守护</string>
+    <string name="med_channel_name">用药提醒</string>
+    <string name="med_channel_desc">按个人用药计划定时发送吃药打卡与稍后提醒通知。</string>
 </resources>

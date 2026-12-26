@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Medication
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material.icons.rounded.Radar
@@ -91,6 +92,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ai.AiChatUiState
 import com.example.ai.AiProviderType
+import com.example.data.DoseDisplayStatus
+import com.example.data.MedicationAnalytics
 import com.example.data.PodSettingsState
 import com.example.life.LifeProgressMath
 import com.example.sensors.OutdoorTelemetryState
@@ -212,6 +215,7 @@ fun LcdBezelContainer(
 
 private enum class HomeToolCategory(val label: String) {
   ALL("全部"),
+  HEALTH("健康"),
   OUTDOOR("户外"),
   RHYTHM("律动"),
   MEASURE("测量"),
@@ -321,6 +325,20 @@ fun PodMainMenuScreen(
     if (selectedCar == null) "建立档案"
     else "${selectedCar.name} · ${selectedCar.currentOdometerKm}km"
 
+  val medProfile = uiState.medication.selectedProfile
+  val medBadge =
+    remember(medProfile, uiState.medication.plans, uiState.medication.logs) {
+      if (medProfile == null) {
+        "建立档案"
+      } else {
+        val plans = uiState.medication.plans.filter { it.profileId == medProfile.id }
+        val logs = uiState.medication.logs.filter { it.profileId == medProfile.id }
+        val today = MedicationAnalytics.buildDaySchedule(plans, logs)
+        if (today.isEmpty()) "待添药"
+        else "今日 ${today.count { it.status == DoseDisplayStatus.TAKEN }}/${today.size}"
+      }
+    }
+
   val allTools =
     listOf(
       HomeToolItem(
@@ -402,6 +420,20 @@ fun PodMainMenuScreen(
         badgeTint = Color.White,
         accentTextColor = palette.accentPrimary,
         testTag = "menu_car_care_card",
+      ),
+      HomeToolItem(
+        id = "medication",
+        screen = PodScreen.MEDICATION_CARE,
+        title = "用药守护",
+        subtitle = "提醒打卡 · 报表",
+        badgeText = medBadge,
+        category = HomeToolCategory.HEALTH,
+        icon = Icons.Rounded.Medication,
+        badgeFace = palette.secondaryContainer,
+        badgeLip = palette.secondaryLip,
+        badgeTint = palette.accentPositive,
+        accentTextColor = palette.accentPositive,
+        testTag = "menu_medication_care_card",
       ),
       HomeToolItem(
         id = "social",
@@ -553,7 +585,7 @@ fun PodMainMenuScreen(
             )
           } else {
             Text(
-              text = "${settings.homeMotto} · 8 项就绪",
+              text = "${settings.homeMotto} · ${allTools.size} 项就绪",
               style = mottoStyle,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,

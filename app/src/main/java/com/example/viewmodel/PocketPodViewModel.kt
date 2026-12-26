@@ -24,11 +24,19 @@ import com.example.data.CarMaintenanceLogEntity
 import com.example.data.CarPhotoStorage
 import com.example.data.LifeProgressConfig
 import com.example.data.LocationWaypointRecord
+import com.example.data.MedicationAnalytics
+import com.example.data.MedicationDatabase
+import com.example.data.MedicationIntakeLogEntity
+import com.example.data.MedicationIntakeStatus
+import com.example.data.MedicationPlanEntity
+import com.example.data.MedicationProfileEntity
+import com.example.data.MedicationRepository
 import com.example.data.PodPreferencesRepository
 import com.example.data.PodSettingsState
 import com.example.data.VehicleEntity
 import com.example.data.WorkoutPlan
 import com.example.data.WorkoutRecord
+import com.example.medication.MedicationReminderScheduler
 import com.example.sensors.MagneticDetectorManager
 import com.example.sensors.MagneticDetectorState
 import com.example.sensors.MagneticFieldMath
@@ -59,6 +67,7 @@ enum class PodScreen(val title: String, val badge: String) {
   AR_MEASURE("AR 测距仪", "AR"),
   MAGNET_DETECTOR("磁场探测", "MAG"),
   CAR_CARE("爱车养护", "AUTO"),
+  MEDICATION_CARE("用药守护", "MED"),
   SOCIAL_PARTY("社交场合", "PARTY"),
   LIFE_PROGRESS("人生进度", "LIFE"),
   SETTINGS("机身设置", "SETUP"),
@@ -197,6 +206,23 @@ data class CarCareUiState(
     get() = vehicles.firstOrNull { it.id == selectedVehicleId } ?: vehicles.firstOrNull()
 }
 
+enum class MedicationTab(val label: String) {
+  TODAY("今日打卡"),
+  REPORT("用药报表"),
+  PROFILE("用药档案"),
+}
+
+data class MedicationUiState(
+  val activeTab: MedicationTab = MedicationTab.TODAY,
+  val profiles: List<MedicationProfileEntity> = emptyList(),
+  val selectedProfileId: Long? = null,
+  val plans: List<MedicationPlanEntity> = emptyList(),
+  val logs: List<MedicationIntakeLogEntity> = emptyList(),
+) {
+  val selectedProfile: MedicationProfileEntity?
+    get() = profiles.firstOrNull { it.id == selectedProfileId } ?: profiles.firstOrNull()
+}
+
 enum class SocialPartyTab(val label: String) {
   LED("弹幕"),
   DICE("骰子"),
@@ -239,6 +265,7 @@ data class PodMainUiState(
   val health: HealthTimerUiState = HealthTimerUiState(),
   val locationWaypoints: List<LocationWaypointRecord> = emptyList(),
   val carCare: CarCareUiState = CarCareUiState(),
+  val medication: MedicationUiState = MedicationUiState(),
   val socialParty: SocialPartyUiState = SocialPartyUiState(),
   val hapticPulseCounter: Long = 0L,
 )
@@ -246,6 +273,7 @@ data class PodMainUiState(
 class PocketPodViewModel(application: Application) : AndroidViewModel(application) {
   private val prefsRepo = PodPreferencesRepository(application)
   private val carCareRepo = CarCareRepository(CarCareDatabase.getInstance(application).carCareDao())
+  private val medicationRepo = MedicationRepository(MedicationDatabase.getInstance(application).medicationDao())
   private val aiKeyVault = SecureAiKeyVault(application)
   private val aiClient = MarmotAiClient()
   private val audioEngine = PodAudioEngine()
@@ -340,6 +368,32 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
       carCareRepo.allLogsFlow.collect { logsList ->
         _uiState.update { ui ->
           ui.copy(carCare = ui.carCare.copy(logs = logsList))
+        }
+      }
+    }
+    viewModelScope.launch {
+      medicationRepo.profilesFlow.collect { profilesList ->
+        _uiState.update { ui ->
+          val nextSelectedId =
+            ui.medication.selectedProfileId?.takeIf { id -> profilesList.any { it.id == id } }
+              ?: profilesList.firstOrNull()?.id
+          ui.copy(
+            medication = ui.medication.copy(profiles = profilesList, selectedProfileId = nextSelectedId)
+          )
+        }
+      }
+    }
+    viewModelScope.launch {
+      medicationRepo.allPlansFlow.collect { plansList ->
+        _uiState.update { ui ->
+          ui.copy(medication = ui.medication.copy(plans = plansList))
+        }
+      }
+    }
+    viewModelScope.launch {
+      medicationRepo.allLogsFlow.collect { logsList ->
+        _uiState.update { ui ->
+          ui.copy(medication = ui.medication.copy(logs = logsList))
         }
       }
     }
@@ -495,6 +549,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
         magnetManager.setThresholdUt(nextThreshold)
       }
       PodScreen.CAR_CARE -> {}
+      PodScreen.MEDICATION_CARE -> {}
       PodScreen.SOCIAL_PARTY -> {}
       PodScreen.LIFE_PROGRESS -> {}
       PodScreen.SETTINGS -> {
@@ -519,8 +574,9 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
             3 -> PodScreen.AR_MEASURE
             4 -> PodScreen.MAGNET_DETECTOR
             5 -> PodScreen.CAR_CARE
-            6 -> PodScreen.SOCIAL_PARTY
-            7 -> PodScreen.LIFE_PROGRESS
+            6 -> PodScreen.MEDICATION_CARE
+            7 -> PodScreen.SOCIAL_PARTY
+            8 -> PodScreen.LIFE_PROGRESS
             else -> PodScreen.SETTINGS
           }
         openScreen(target)
@@ -571,6 +627,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
         magnetManager.calibrateBaseline()
       }
       PodScreen.CAR_CARE -> {}
+      PodScreen.MEDICATION_CARE -> {}
       PodScreen.SOCIAL_PARTY -> {
         when (state.socialParty.activeTab) {
           SocialPartyTab.LED -> setLedFullscreen(!state.socialParty.isLedFullscreen)
@@ -611,6 +668,11 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
         val curIdx = tabs.indexOf(state.carCare.activeTab)
         setCarCareTab(tabs[(curIdx - 1 + tabs.size) % tabs.size])
       }
+      PodScreen.MEDICATION_CARE -> {
+        val tabs = MedicationTab.entries
+        val curIdx = tabs.indexOf(state.medication.activeTab)
+        setMedicationTab(tabs[(curIdx - 1 + tabs.size) % tabs.size])
+      }
       PodScreen.SOCIAL_PARTY -> {
         val tabs = SocialPartyTab.entries
         val curIdx = tabs.indexOf(state.socialParty.activeTab)
@@ -647,6 +709,11 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
         val tabs = CarCareTab.entries
         val curIdx = tabs.indexOf(state.carCare.activeTab)
         setCarCareTab(tabs[(curIdx + 1) % tabs.size])
+      }
+      PodScreen.MEDICATION_CARE -> {
+        val tabs = MedicationTab.entries
+        val curIdx = tabs.indexOf(state.medication.activeTab)
+        setMedicationTab(tabs[(curIdx + 1) % tabs.size])
       }
       PodScreen.SOCIAL_PARTY -> {
         val tabs = SocialPartyTab.entries
@@ -709,6 +776,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
         magnetManager.calibrateBaseline()
       }
       PodScreen.CAR_CARE -> {}
+      PodScreen.MEDICATION_CARE -> {}
       PodScreen.SOCIAL_PARTY -> {}
       PodScreen.LIFE_PROGRESS -> {}
       PodScreen.SETTINGS -> {
@@ -1633,6 +1701,139 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
     triggerFeedback()
     viewModelScope.launch {
       carCareRepo.deleteLog(logId)
+    }
+  }
+
+  // --- Medication Care & Reminders ---
+
+  fun setMedicationTab(tab: MedicationTab) {
+    if (_uiState.value.medication.activeTab != tab) {
+      triggerFeedback()
+      _uiState.update { it.copy(medication = it.medication.copy(activeTab = tab)) }
+    }
+  }
+
+  fun selectMedicationProfile(profileId: Long) {
+    if (_uiState.value.medication.selectedProfileId != profileId) {
+      triggerFeedback()
+      _uiState.update { it.copy(medication = it.medication.copy(selectedProfileId = profileId)) }
+    }
+  }
+
+  fun saveMedicationProfile(
+    id: Long,
+    name: String,
+    relation: String,
+    conditions: String,
+    allergyNote: String,
+    doctorNote: String,
+  ) {
+    val cleanName = name.trim()
+    if (cleanName.isEmpty()) return
+    triggerFeedback()
+    val existing = _uiState.value.medication.profiles.firstOrNull { it.id == id }
+    val entity =
+      MedicationProfileEntity(
+        id = id,
+        name = cleanName,
+        relation = relation.trim().ifEmpty { "本人" },
+        conditions = conditions.trim(),
+        allergyNote = allergyNote.trim(),
+        doctorNote = doctorNote.trim(),
+        createdAtMillis = existing?.createdAtMillis ?: System.currentTimeMillis(),
+      )
+    viewModelScope.launch {
+      val savedId = medicationRepo.saveProfile(entity)
+      _uiState.update { it.copy(medication = it.medication.copy(selectedProfileId = savedId)) }
+    }
+  }
+
+  fun deleteMedicationProfile(profileId: Long) {
+    val appContext = getApplication<Application>()
+    val profilePlans = _uiState.value.medication.plans.filter { it.profileId == profileId }
+    triggerFeedback()
+    viewModelScope.launch {
+      profilePlans.forEach { MedicationReminderScheduler.cancelPlanReminder(appContext, it.id) }
+      medicationRepo.deleteProfile(profileId)
+    }
+  }
+
+  fun saveMedicationPlan(plan: MedicationPlanEntity) {
+    if (plan.name.isBlank()) return
+    val appContext = getApplication<Application>()
+    triggerFeedback()
+    viewModelScope.launch {
+      val savedId = medicationRepo.savePlan(plan)
+      val savedPlan = plan.copy(id = savedId)
+      MedicationReminderScheduler.ensureNotificationChannel(appContext)
+      if (savedPlan.isEnabled) {
+        MedicationReminderScheduler.scheduleNextReminder(appContext, savedPlan)
+      } else {
+        MedicationReminderScheduler.cancelPlanReminder(appContext, savedId)
+      }
+    }
+  }
+
+  fun setMedicationPlanEnabled(planId: Long, enabled: Boolean) {
+    val appContext = getApplication<Application>()
+    triggerFeedback()
+    viewModelScope.launch {
+      medicationRepo.setPlanEnabled(planId, enabled)
+      val plan = medicationRepo.getPlanById(planId)
+      if (plan != null && enabled) {
+        MedicationReminderScheduler.scheduleNextReminder(appContext, plan)
+      } else {
+        MedicationReminderScheduler.cancelPlanReminder(appContext, planId)
+      }
+    }
+  }
+
+  fun restockMedicationPlan(planId: Long, delta: Int) {
+    triggerFeedback()
+    viewModelScope.launch {
+      val plan = medicationRepo.getPlanById(planId) ?: return@launch
+      val current = plan.remainingStock ?: 0
+      medicationRepo.updatePlanStock(planId, (current + delta).coerceAtLeast(0))
+    }
+  }
+
+  fun deleteMedicationPlan(planId: Long) {
+    val appContext = getApplication<Application>()
+    triggerFeedback()
+    viewModelScope.launch {
+      MedicationReminderScheduler.cancelPlanReminder(appContext, planId)
+      medicationRepo.deletePlan(planId)
+    }
+  }
+
+  fun recordMedicationDose(
+    plan: MedicationPlanEntity,
+    dateKey: String,
+    scheduledTimeText: String,
+    status: MedicationIntakeStatus,
+  ) {
+    triggerFeedback()
+    viewModelScope.launch {
+      medicationRepo.recordDose(
+        plan = plan,
+        dateKey = dateKey,
+        scheduledTimeText = scheduledTimeText,
+        status = status,
+      )
+    }
+  }
+
+  fun undoMedicationDoseLog(log: MedicationIntakeLogEntity) {
+    triggerFeedback()
+    viewModelScope.launch {
+      medicationRepo.undoDoseLog(log)
+    }
+  }
+
+  fun deleteMedicationLog(logId: Long) {
+    triggerFeedback()
+    viewModelScope.launch {
+      medicationRepo.deleteLog(logId)
     }
   }
 
