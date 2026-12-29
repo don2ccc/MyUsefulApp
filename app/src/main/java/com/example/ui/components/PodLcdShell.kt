@@ -107,7 +107,10 @@ import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.LocalPodPalette
 import com.example.ui.theme.ShellFinish
 import com.example.ui.theme.TabularSmallStyle
+import com.example.viewmodel.HealthBranch
+import com.example.viewmodel.HomeViewMode
 import com.example.viewmodel.OutdoorPage
+import com.example.viewmodel.PantryBranch
 import com.example.viewmodel.PodMainUiState
 import com.example.viewmodel.PodScreen
 import java.util.Locale
@@ -255,6 +258,11 @@ fun PodMainMenuScreen(
   onOpenScreen: (PodScreen) -> Unit,
   onUpdateMotto: (String) -> Unit,
   onOpenOutdoorPage: (OutdoorPage) -> Unit = { onOpenScreen(PodScreen.OUTDOOR_LAB) },
+  onOpenHealthBranch: (HealthBranch) -> Unit = { onOpenScreen(PodScreen.MEDICATION_CARE) },
+  onOpenPantryBranch: (PantryBranch) -> Unit = { onOpenScreen(PodScreen.PANTRY_CARE) },
+  onOpenAiWithPrompt: (String?) -> Unit = {},
+  onOpenAiVoice: () -> Unit = {},
+  onSelectHomeMode: (HomeViewMode) -> Unit = {},
 ) {
   val palette = LocalPodPalette.current
   val haptics = LocalHapticFeedback.current
@@ -439,10 +447,10 @@ fun PodMainMenuScreen(
         badgeText = "ΔµT 波形",
         category = HomeToolCategory.MEASURE,
         icon = Icons.Rounded.Radar,
-        badgeFace = palette.limeAccent,
-        badgeLip = palette.limeLip,
-        badgeTint = palette.limeOnColor,
-        accentTextColor = if (palette.isDarkLcd) palette.limeAccent else palette.limeOnColor,
+        badgeFace = palette.inverseSurface,
+        badgeLip = palette.inverseLip,
+        badgeTint = palette.onInverseSurface,
+        accentTextColor = palette.lcdTextSecondary,
         testTag = "menu_magnet_card",
       ),
       HomeToolItem(
@@ -481,13 +489,30 @@ fun PodMainMenuScreen(
         badgeText = pantryBadge,
         category = HomeToolCategory.PANTRY,
         icon = Icons.Rounded.Kitchen,
-        badgeFace = palette.limeAccent,
-        badgeLip = palette.limeLip,
-        badgeTint = palette.limeOnColor,
+        badgeFace =
+          when {
+            pantryBadge.startsWith("过期") -> palette.accentDanger
+            pantryBadge.startsWith("临期") -> palette.tertiaryContainer
+            else -> palette.secondaryContainer
+          },
+        badgeLip =
+          when {
+            pantryBadge.startsWith("过期") -> Color(0xFF7A1414)
+            pantryBadge.startsWith("临期") -> palette.tertiaryLip
+            else -> palette.secondaryLip
+          },
+        badgeTint =
+          when {
+            pantryBadge.startsWith("过期") -> Color.White
+            pantryBadge.startsWith("临期") -> palette.accentWarning
+            else -> palette.accentSecondary
+          },
         accentTextColor =
-          if (pantryBadge.startsWith("过期")) palette.accentDanger
-          else if (pantryBadge.startsWith("临期")) palette.accentWarning
-          else palette.accentSecondary,
+          when {
+            pantryBadge.startsWith("过期") -> palette.accentDanger
+            pantryBadge.startsWith("临期") -> palette.accentWarning
+            else -> palette.accentSecondary
+          },
         testTag = "menu_pantry_care_card",
       ),
       HomeToolItem(
@@ -500,7 +525,7 @@ fun PodMainMenuScreen(
         icon = Icons.Rounded.Casino,
         badgeFace = palette.inverseSurface,
         badgeLip = palette.inverseLip,
-        badgeTint = palette.limeAccent,
+        badgeTint = palette.onInverseSurface,
         accentTextColor = palette.lcdTextPrimary,
         testTag = "menu_social_party_card",
       ),
@@ -652,18 +677,19 @@ fun PodMainMenuScreen(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-          // Fluorescent Lime GPS Tactile Pill
+          // GPS Status Pill — Lime ONLY when actively locked! Cool recessed pill when standby.
+          val gpsLocked = outdoorState.hasLocationFix
           Box(
             modifier =
               Modifier.clip(RoundedCornerShape(999.dp))
-                .background(palette.limeLip)
+                .background(if (gpsLocked) palette.limeLip else palette.lipNeutral)
                 .padding(bottom = 2.dp)
                 .clickable { onOpenOutdoorPage(OutdoorPage.TELEMETRY) },
           ) {
             Row(
               modifier =
                 Modifier.clip(RoundedCornerShape(999.dp))
-                  .background(palette.limeAccent)
+                  .background(if (gpsLocked) palette.limeAccent else palette.surfaceRecessed)
                   .padding(horizontal = 10.dp, vertical = 6.dp),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -671,12 +697,12 @@ fun PodMainMenuScreen(
               Icon(
                 imageVector = Icons.Rounded.GpsFixed,
                 contentDescription = null,
-                tint = palette.limeOnColor,
+                tint = if (gpsLocked) palette.limeOnColor else palette.lcdTextSecondary,
                 modifier = Modifier.size(13.dp),
               )
               Text(
                 text =
-                  if (outdoorState.hasLocationFix) {
+                  if (gpsLocked) {
                     val acc = outdoorState.accuracyMeters?.let { String.format(Locale.US, "%.0fm", it) } ?: "OK"
                     "GPS $acc"
                   } else {
@@ -685,7 +711,7 @@ fun PodMainMenuScreen(
                 fontFamily = JetBrainsMonoFamily,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                color = palette.limeOnColor,
+                color = if (gpsLocked) palette.limeOnColor else palette.lcdTextSecondary,
               )
             }
           }
@@ -759,198 +785,71 @@ fun PodMainMenuScreen(
         }
       }
 
-      // 3. Pinned Live Instrument Card (Compass & Waypoint Quick Action)
-      if (searchQuery.isBlank() && selectedCategory == HomeToolCategory.ALL) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
+      // 3. Dynamic View: TODAY (Editorial Bento Dashboard) vs TOOLS (Categorized Full Matrix)
+      val showTodayMode = uiState.homeViewMode == HomeViewMode.TODAY && searchQuery.isBlank()
+      if (showTodayMode) {
+        HomeTodayDashboard(
+          uiState = uiState,
+          outdoorState = outdoorState,
+          settings = settings,
+          lifeSnapshot = lifeSnapshot,
+          toolCount = allTools.size,
+          onOpenScreen = onOpenScreen,
+          onOpenOutdoorPage = onOpenOutdoorPage,
+          onOpenHealthBranch = onOpenHealthBranch,
+          onOpenPantryBranch = onOpenPantryBranch,
+          onOpenAiWithPrompt = onOpenAiWithPrompt,
+          onOpenAiVoice = onOpenAiVoice,
+          onSwitchToTools = { onSelectHomeMode(HomeViewMode.TOOLS) },
+        )
+      } else {
+        // Tactile Filter Chip Bar (Dark Active Pill)
+        LazyRow(
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          contentPadding = PaddingValues(vertical = 2.dp),
         ) {
-          Text(
-            text = "置顶实时仪表",
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-            color = palette.lcdTextPrimary,
-          )
-          Text(
-            text = "单手直达",
-            style = MaterialTheme.typography.labelSmall,
-            color = palette.lcdTextSecondary,
-          )
-        }
-
-        TactileCard(
-          onClick = { onOpenOutdoorPage(OutdoorPage.COMPASS) },
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Column(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-          ) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-              TactileIconBadge(
-                icon = Icons.Rounded.Explore,
-                faceColor = palette.secondaryContainer,
-                lipColor = if (palette.isDarkLcd) palette.secondaryLip else Color(0xFF6CC9BF),
-                iconTint = palette.accentSecondary,
-                size = 42.dp,
-              )
-              Column(modifier = Modifier.weight(1f)) {
-                Text(
-                  text = "户外罗盘与定位",
-                  style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.5.sp, fontWeight = FontWeight.Bold),
-                  color = palette.lcdTextPrimary,
-                )
-                val coordText =
-                  if (outdoorState.hasLocationFix && outdoorState.latitude != null && outdoorState.longitude != null) {
-                    String.format(Locale.US, "%.4f°, %.4f°", outdoorState.latitude, outdoorState.longitude)
-                  } else {
-                    "点击开启 GNSS 实时定位与罗盘"
-                  }
-                Text(
-                  text = coordText,
-                  fontFamily = JetBrainsMonoFamily,
-                  fontSize = 11.sp,
-                  color = palette.lcdTextSecondary,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                )
-              }
-              Box(
-                contentAlignment = Alignment.Center,
-                modifier =
-                  Modifier.size(34.dp)
-                    .clip(CircleShape)
-                    .background(palette.surfaceRecessed),
-              ) {
-                Icon(
-                  imageVector = Icons.Rounded.NorthEast,
-                  contentDescription = null,
-                  tint = palette.lcdTextPrimary,
-                  modifier = Modifier.size(16.dp),
-                )
-              }
-            }
-
-            // Recessed Instrument Readout Well
-            RecessedInstrumentWell(
-              cornerRadius = 14.dp,
-              modifier = Modifier.fillMaxWidth(),
-            ) {
-              Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom,
-              ) {
-                val deg = outdoorState.azimuthDegrees
-                val headingText =
-                  if (deg != null) {
-                    val dir = cardinalLabel(deg)
-                    "${deg.toInt()}° $dir"
-                  } else {
-                    "—° 罗盘就绪"
-                  }
-                Text(
-                  text = headingText,
-                  fontFamily = JetBrainsMonoFamily,
-                  fontSize = 21.sp,
-                  fontWeight = FontWeight.Bold,
-                  color = palette.lcdTextPrimary,
-                )
-                val alt = outdoorState.gpsAltitudeMeters ?: outdoorState.baroAltitudeMeters
-                Text(
-                  text = alt?.let { String.format(Locale.US, "海拔 %.0f m", it) } ?: "气压待机",
-                  fontFamily = JetBrainsMonoFamily,
-                  fontSize = 11.5.sp,
-                  fontWeight = FontWeight.SemiBold,
-                  color = palette.accentSecondary,
-                )
-              }
-            }
-
-            // Primary Electric Cobalt + Secondary Neutral Tactile Action Buttons
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              TactileButton(
-                label = "记录当前位置",
-                icon = Icons.Rounded.LocationOn,
-                onClick = { onOpenOutdoorPage(OutdoorPage.WAYPOINTS) },
-                modifier = Modifier.weight(1.45f),
-              )
-              TactileButton(
-                label = "方位导航",
-                onClick = { onOpenOutdoorPage(OutdoorPage.COMPASS) },
-                faceColor = palette.lcdSurfaceElevated,
-                lipColor = palette.lipNeutral,
-                contentColor = palette.lcdTextPrimary,
-                borderColor = palette.lcdDivider,
-                modifier = Modifier.weight(1f),
-              )
-            }
-          }
-        }
-
-        if (settings.lifeConfig.pinOnHome) {
-          MonochromeLifeBarCard(
-            config = settings.lifeConfig,
-            snapshot = lifeSnapshot,
-            onClickCard = { onOpenScreen(PodScreen.LIFE_PROGRESS) },
-            modifier = Modifier.fillMaxWidth().testTag("home_pinned_life_bar"),
-          )
-        }
-      }
-
-      // 4. Tactile Filter Chip Bar (Dark Active Pill)
-      LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        contentPadding = PaddingValues(vertical = 2.dp),
-      ) {
-        items(HomeToolCategory.entries) { cat ->
-          TactileChip(
-            label = cat.label,
-            selected = selectedCategory == cat,
-            onClick = { selectedCategory = cat },
-          )
-        }
-      }
-
-      // 5. High-Contrast Color-Blocked 2-Column Tactile Tool Grid
-      if (filteredTools.isEmpty()) {
-        TactileCard(modifier = Modifier.fillMaxWidth()) {
-          Box(
-            modifier = Modifier.fillMaxWidth().padding(24.dp),
-            contentAlignment = Alignment.Center,
-          ) {
-            Text(
-              text = "没有找到匹配「$searchQuery」的工具",
-              style = MaterialTheme.typography.bodyMedium,
-              color = palette.lcdTextSecondary,
+          items(HomeToolCategory.entries) { cat ->
+            TactileChip(
+              label = cat.label,
+              selected = selectedCategory == cat,
+              onClick = { selectedCategory = cat },
             )
           }
         }
-      } else {
-        filteredTools.chunked(2).forEach { rowItems ->
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            rowItems.forEach { item ->
-              StitchToolCard(
-                item = item,
-                onClick = { onOpenScreen(item.screen) },
-                modifier =
-                  Modifier.weight(1f).then(
-                    if (item.testTag != null) Modifier.testTag(item.testTag) else Modifier
-                  ),
+
+        // Disciplined Color-Domain 2-Column Tactile Tool Grid
+        if (filteredTools.isEmpty()) {
+          TactileCard(modifier = Modifier.fillMaxWidth()) {
+            Box(
+              modifier = Modifier.fillMaxWidth().padding(24.dp),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text(
+                text = "没有找到匹配「$searchQuery」的工具",
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.lcdTextSecondary,
               )
             }
-            if (rowItems.size == 1) {
-              Spacer(Modifier.weight(1f))
+          }
+        } else {
+          filteredTools.chunked(2).forEach { rowItems ->
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              rowItems.forEach { item ->
+                StitchToolCard(
+                  item = item,
+                  onClick = { onOpenScreen(item.screen) },
+                  modifier =
+                    Modifier.weight(1f).then(
+                      if (item.testTag != null) Modifier.testTag(item.testTag) else Modifier
+                    ),
+                )
+              }
+              if (rowItems.size == 1) {
+                Spacer(Modifier.weight(1f))
+              }
             }
           }
         }

@@ -85,6 +85,11 @@ enum class PodScreen(val title: String, val badge: String) {
   SETTINGS("机身设置", "SETUP"),
 }
 
+enum class HomeViewMode(val label: String) {
+  TODAY("今天"),
+  TOOLS("工具"),
+}
+
 enum class MusicSubMode(val label: String) {
   TUNER("琴弦调音"),
   METRONOME("节拍器"),
@@ -283,6 +288,7 @@ data class SocialPartyUiState(
 
 data class PodMainUiState(
   val currentScreen: PodScreen = PodScreen.MAIN_MENU,
+  val homeViewMode: HomeViewMode = HomeViewMode.TODAY,
   val mainMenuIndex: Int = 0,
   val settingsIndex: Int = 0,
   val musicSubMode: MusicSubMode = MusicSubMode.TUNER,
@@ -2807,6 +2813,21 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
     setAiOverlayOpen(true)
     if (!prompt.isNullOrBlank()) {
       sendAiPrompt(prompt)
+    }
+  }
+
+  fun setHomeViewMode(mode: HomeViewMode) {
+    triggerFeedback()
+    _uiState.update { it.copy(homeViewMode = mode) }
+  }
+
+  fun openAiVoiceImmediately() {
+    triggerFeedback()
+    _aiState.update {
+      it.copy(
+        isOverlayOpen = true,
+        autoStartVoiceToken = it.autoStartVoiceToken + 1L,
+      )
     }
   }
 

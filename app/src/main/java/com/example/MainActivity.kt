@@ -213,6 +213,17 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
                     viewModel.setOutdoorPage(page)
                     viewModel.openScreen(PodScreen.OUTDOOR_LAB)
                   },
+                  onOpenHealthBranch = { branch ->
+                    viewModel.setHealthBranch(branch)
+                    viewModel.openScreen(PodScreen.MEDICATION_CARE)
+                  },
+                  onOpenPantryBranch = { branch ->
+                    viewModel.setPantryBranch(branch)
+                    viewModel.openScreen(PodScreen.PANTRY_CARE)
+                  },
+                  onOpenAiWithPrompt = viewModel::openAiWithOptionalPrompt,
+                  onOpenAiVoice = viewModel::openAiVoiceImmediately,
+                  onSelectHomeMode = viewModel::setHomeViewMode,
                 )
               PodScreen.MUSIC_STUDIO ->
                 MusicStudioScreen(
@@ -397,14 +408,17 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
         )
       }
 
-      // Tactile Floating Bottom Quick-Nav Dock (shown on main tool hubs)
+      // Three-Stage Hardware Command Dock (Today / Elevated Lime AI Voice Key / Tools)
       val showFloatingDock =
         !aiState.isOverlayOpen &&
           !uiState.socialParty.isLedFullscreen &&
           (uiState.currentScreen == PodScreen.MAIN_MENU ||
             uiState.currentScreen == PodScreen.OUTDOOR_LAB ||
             uiState.currentScreen == PodScreen.MUSIC_STUDIO ||
-            uiState.currentScreen == PodScreen.LIFE_PROGRESS)
+            uiState.currentScreen == PodScreen.LIFE_PROGRESS ||
+            uiState.currentScreen == PodScreen.PANTRY_CARE ||
+            uiState.currentScreen == PodScreen.MEDICATION_CARE ||
+            uiState.currentScreen == PodScreen.CAR_CARE)
 
       AnimatedVisibility(
         visible = showFloatingDock,
@@ -413,23 +427,27 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
         modifier =
           Modifier.align(Alignment.BottomCenter)
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(bottom = 14.dp),
+            .padding(bottom = 12.dp),
       ) {
         TactileFloatingNavBar(
           currentScreen = uiState.currentScreen,
+          homeViewMode = uiState.homeViewMode,
+          onSelectHomeMode = viewModel::setHomeViewMode,
+          onOpenAi = { viewModel.setAiOverlayOpen(true) },
+          onOpenAiVoice = { viewModel.openAiVoiceImmediately() },
           onNavigate = { target -> viewModel.openScreen(target) },
         )
       }
 
-      // Bottom-Right Floating Cute Marmot AI Assistant Entry (Lime Tactile Frame)
+      // Secondary corner AI trigger ONLY on full-screen/sub-tools without the dock
       AnimatedVisibility(
-        visible = !aiState.isOverlayOpen && !uiState.socialParty.isLedFullscreen,
+        visible = !aiState.isOverlayOpen && !uiState.socialParty.isLedFullscreen && !showFloatingDock,
         enter = scaleIn(tween(180)) + fadeIn(tween(180)),
         exit = scaleOut(tween(140)) + fadeOut(tween(140)),
         modifier =
           Modifier.align(Alignment.BottomEnd)
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(end = 16.dp, bottom = if (showFloatingDock) 78.dp else 18.dp),
+            .padding(end = 16.dp, bottom = 18.dp),
       ) {
         MarmotAiFloatingButton(
           onClick = { viewModel.setAiOverlayOpen(true) },

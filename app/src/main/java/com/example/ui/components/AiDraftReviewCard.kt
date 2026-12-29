@@ -1,7 +1,12 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,7 +44,6 @@ import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -47,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,7 +60,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -124,174 +138,356 @@ fun AiDraftReviewCard(
       is AiDraftPayload.FamilyRecipeDraft -> Icons.Rounded.MenuBook
     }
 
-  Surface(
-    color = palette.lcdSurface,
-    shape = RoundedCornerShape(18.dp),
-    border =
-      BorderStroke(
-        width = if (action.status == AiDraftStatus.PENDING) 1.25.dp else 1.dp,
-        color = accentColor.copy(alpha = if (action.status == AiDraftStatus.PENDING) 0.55f else 0.30f),
-      ),
-    shadowElevation = if (action.status == AiDraftStatus.PENDING) 4.dp else 0.dp,
-    modifier = modifier.fillMaxWidth().testTag("ai_draft_card_${action.status.name.lowercase()}"),
+  val ticketCode = remember(action.id) { action.id.filter { it.isLetterOrDigit() }.takeLast(4).uppercase(Locale.US).ifBlank { "0001" } }
+  val stampLabel =
+    when (action.payload) {
+      is AiDraftPayload.PantryBatchDraft -> "已入库"
+      is AiDraftPayload.PantryConsumeDraft -> "已核销"
+      is AiDraftPayload.FamilyRecipeDraft -> "已收录"
+      is AiDraftPayload.CarMaintenanceLog,
+      is AiDraftPayload.CarOdometerUpdate,
+      is AiDraftPayload.CarVehicle -> "已存档"
+      is AiDraftPayload.MedicationIntakeDraft,
+      is AiDraftPayload.CareCheckInDraft -> "已打卡"
+      else -> "已确认"
+    }
+  var stampVisible by remember(action.status) { mutableStateOf(action.status == AiDraftStatus.CONFIRMED) }
+  LaunchedEffect(action.status) {
+    stampVisible = action.status == AiDraftStatus.CONFIRMED
+  }
+  val stampScale by
+    animateFloatAsState(
+      targetValue = if (stampVisible) 1f else 1.85f,
+      animationSpec = spring(dampingRatio = 0.52f, stiffness = Spring.StiffnessMediumLow),
+      label = "ticketStampScale",
+    )
+  val stampAlpha by
+    animateFloatAsState(
+      targetValue = if (stampVisible) 0.92f else 0f,
+      animationSpec = spring(stiffness = Spring.StiffnessMedium),
+      label = "ticketStampAlpha",
+    )
+
+  val paperColor = palette.lcdSurface
+  val borderColor =
+    when (action.status) {
+      AiDraftStatus.PENDING -> palette.accentPrimary.copy(alpha = 0.40f)
+      AiDraftStatus.CONFIRMED -> palette.accentPositive.copy(alpha = 0.45f)
+      AiDraftStatus.CANCELLED -> palette.lcdDivider
+    }
+  val perforationColor = palette.lcdDivider.copy(alpha = 0.85f)
+  val toothHeightDp = 7.dp
+  val topShape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
+
+  Box(
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .testTag("ai_draft_card_${action.status.name.lowercase()}"),
   ) {
     Column(
-      modifier = Modifier.fillMaxWidth().padding(14.dp),
-      verticalArrangement = Arrangement.spacedBy(10.dp),
+      modifier =
+        Modifier.fillMaxWidth()
+          .shadow(
+            elevation = if (action.status == AiDraftStatus.PENDING) 5.dp else 1.dp,
+            shape = topShape,
+            ambientColor = Color.Black.copy(alpha = if (palette.isDarkLcd) 0.4f else 0.10f),
+            spotColor = Color.Black.copy(alpha = if (palette.isDarkLcd) 0.45f else 0.12f),
+          ),
     ) {
-      // Header Row
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      // Main receipt body with top rounded corners and seamless open-bottom border
+      Box(
+        modifier =
+          Modifier.fillMaxWidth()
+            .clip(topShape)
+            .background(paperColor)
+            .drawWithContent {
+              drawContent()
+              val strokeW = 1.dp.toPx()
+              val half = strokeW / 2f
+              val r = 14.dp.toPx()
+              val outline =
+                Path().apply {
+                  moveTo(half, size.height)
+                  lineTo(half, r)
+                  arcTo(
+                    rect = Rect(half, half, half + 2f * r, half + 2f * r),
+                    startAngleDegrees = 180f,
+                    sweepAngleDegrees = 90f,
+                    forceMoveTo = false,
+                  )
+                  lineTo(size.width - r, half)
+                  arcTo(
+                    rect = Rect(size.width - half - 2f * r, half, size.width - half, half + 2f * r),
+                    startAngleDegrees = 270f,
+                    sweepAngleDegrees = 90f,
+                    forceMoveTo = false,
+                  )
+                  lineTo(size.width - half, size.height)
+                }
+              drawPath(
+                path = outline,
+                color = borderColor,
+                style = Stroke(width = strokeW),
+              )
+            },
       ) {
-        Box(
-          contentAlignment = Alignment.Center,
-          modifier =
-            Modifier.size(34.dp)
-              .clip(RoundedCornerShape(10.dp))
-              .background(accentColor.copy(alpha = 0.14f)),
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+          verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          Icon(
-            imageVector = headerIcon,
-            contentDescription = null,
-            tint = accentColor,
-            modifier = Modifier.size(18.dp),
-          )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-          Text(
-            text = action.payload.title,
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-            color = palette.lcdTextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-          Text(
-            text = action.payload.moduleLabel,
-            style = MaterialTheme.typography.labelSmall,
-            color = palette.lcdTextSecondary,
-          )
-        }
-        Surface(
-          color = accentColor.copy(alpha = 0.14f),
-          shape = RoundedCornerShape(999.dp),
-        ) {
+          // Ticket micro-metadata strip
           Row(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
           ) {
-            Icon(
-              imageVector =
-                when (action.status) {
-                  AiDraftStatus.PENDING -> Icons.Rounded.PendingActions
-                  AiDraftStatus.CONFIRMED -> Icons.Rounded.CheckCircle
-                  AiDraftStatus.CANCELLED -> Icons.Rounded.Close
-                },
-              contentDescription = null,
-              tint = accentColor,
-              modifier = Modifier.size(12.dp),
-            )
             Text(
-              text = statusLabel,
-              style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
+              text = "TICKET #$ticketCode · ${action.payload.moduleLabel}",
+              fontFamily = JetBrainsMonoFamily,
+              fontSize = 10.sp,
+              fontWeight = FontWeight.Medium,
+              color = palette.lcdTextSecondary,
+              letterSpacing = 0.6.sp,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
+            Surface(
+              color = accentColor.copy(alpha = 0.14f),
+              shape = RoundedCornerShape(999.dp),
+            ) {
+              Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+              ) {
+                Icon(
+                  imageVector =
+                    when (action.status) {
+                      AiDraftStatus.PENDING -> Icons.Rounded.PendingActions
+                      AiDraftStatus.CONFIRMED -> Icons.Rounded.CheckCircle
+                      AiDraftStatus.CANCELLED -> Icons.Rounded.Close
+                    },
+                  contentDescription = null,
+                  tint = accentColor,
+                  modifier = Modifier.size(11.dp),
+                )
+                Text(
+                  text = statusLabel,
+                  style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
+                  color = accentColor,
+                )
+              }
+            }
+          }
+
+          // Header Row
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Box(
+              contentAlignment = Alignment.Center,
+              modifier =
+                Modifier.size(34.dp)
+                  .clip(RoundedCornerShape(10.dp))
+                  .background(accentColor.copy(alpha = 0.13f)),
+            ) {
+              Icon(
+                imageVector = headerIcon,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(18.dp),
+              )
+            }
+            Text(
+              text = action.payload.title,
+              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontSize = 15.sp),
+              color = palette.lcdTextPrimary,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.weight(1f),
+            )
+          }
+
+          // Dashed Perforation Divider
+          ReceiptPerforationLine(color = perforationColor)
+
+          // Structured Review Fields
+          DraftSummaryRows(payload = action.payload)
+
+          if (action.payload is AiDraftPayload.LocationWaypoint && !action.payload.hasGpsFix && action.status == AiDraftStatus.PENDING) {
+            Text(
+              text = "提示：当前尚未获得 GPS 定位，确认后将以 0,0 坐标保存，你也可以先去户外助手等待定位完成。",
+              style = MaterialTheme.typography.labelSmall,
+              color = palette.accentWarning,
+            )
+          }
+          if (action.payload is AiDraftPayload.CareCheckInDraft && action.status == AiDraftStatus.PENDING) {
+            Text(
+              text = "提示：确认后会直接完成文字打卡并顺延下次提醒；如需拍照留档，可前往「爱心关爱」页使用拍照打卡。",
+              style = MaterialTheme.typography.labelSmall,
+              color = palette.lcdTextSecondary,
+            )
+          }
+
+          if (!action.resultNote.isNullOrBlank()) {
+            Text(
+              text = action.resultNote,
+              style = MaterialTheme.typography.labelSmall,
               color = accentColor,
             )
           }
-        }
-      }
 
-      HorizontalDivider(color = palette.lcdDivider.copy(alpha = 0.65f))
+          if (action.status != AiDraftStatus.CANCELLED) {
+            ReceiptPerforationLine(color = perforationColor)
+          }
 
-      // Structured Review Fields
-      DraftSummaryRows(payload = action.payload)
-
-      if (action.payload is AiDraftPayload.LocationWaypoint && !action.payload.hasGpsFix && action.status == AiDraftStatus.PENDING) {
-        Text(
-          text = "提示：当前尚未获得 GPS 定位，确认后将以 0,0 坐标保存，你也可以先去户外助手等待定位完成。",
-          style = MaterialTheme.typography.labelSmall,
-          color = palette.accentWarning,
-        )
-      }
-      if (action.payload is AiDraftPayload.CareCheckInDraft && action.status == AiDraftStatus.PENDING) {
-        Text(
-          text = "提示：确认后会直接完成文字打卡并顺延下次提醒；如需拍照留档，可前往「爱心关爱」页使用拍照打卡。",
-          style = MaterialTheme.typography.labelSmall,
-          color = palette.lcdTextSecondary,
-        )
-      }
-
-      if (!action.resultNote.isNullOrBlank()) {
-        Text(
-          text = action.resultNote,
-          style = MaterialTheme.typography.labelSmall,
-          color = accentColor,
-        )
-      }
-
-      // Action Buttons
-      when (action.status) {
-        AiDraftStatus.PENDING -> {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            TextButton(
-              onClick = onCancel,
-              modifier = Modifier.height(48.dp).testTag("ai_draft_cancel_button"),
-            ) {
-              Text("放弃", color = palette.lcdTextSecondary, fontSize = 13.sp)
+          // Action Buttons
+          when (action.status) {
+            AiDraftStatus.PENDING -> {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                TextButton(
+                  onClick = onCancel,
+                  modifier = Modifier.height(48.dp).testTag("ai_draft_cancel_button"),
+                ) {
+                  Text("放弃", color = palette.lcdTextSecondary, fontSize = 13.sp)
+                }
+                OutlinedButton(
+                  onClick = { showEditDialog = true },
+                  shape = RoundedCornerShape(12.dp),
+                  border = BorderStroke(1.dp, palette.lcdDivider),
+                  modifier = Modifier.height(48.dp).testTag("ai_draft_edit_button"),
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.Edit,
+                    contentDescription = null,
+                    tint = palette.lcdTextPrimary,
+                    modifier = Modifier.size(15.dp),
+                  )
+                  Spacer(Modifier.width(4.dp))
+                  Text("微调", color = palette.lcdTextPrimary, fontSize = 13.sp)
+                }
+                Button(
+                  onClick = onConfirm,
+                  colors = ButtonDefaults.buttonColors(containerColor = palette.accentPrimary),
+                  shape = RoundedCornerShape(12.dp),
+                  modifier = Modifier.weight(1f).height(48.dp).testTag("ai_draft_confirm_button"),
+                ) {
+                  Text("确认写入", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+              }
             }
-            OutlinedButton(
-              onClick = { showEditDialog = true },
-              shape = RoundedCornerShape(12.dp),
-              border = BorderStroke(1.dp, palette.lcdDivider),
-              modifier = Modifier.height(48.dp).testTag("ai_draft_edit_button"),
-            ) {
-              Icon(
-                imageVector = Icons.Rounded.Edit,
-                contentDescription = null,
-                tint = palette.lcdTextPrimary,
-                modifier = Modifier.size(15.dp),
-              )
-              Spacer(Modifier.width(4.dp))
-              Text("微调", color = palette.lcdTextPrimary, fontSize = 13.sp)
+            AiDraftStatus.CONFIRMED -> {
+              OutlinedButton(
+                onClick = { onJumpToScreen(action.payload.targetScreen) },
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, palette.accentPositive.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("ai_draft_view_button"),
+              ) {
+                Text(
+                  text = "前往「${action.payload.moduleLabel}」查看",
+                  color = palette.accentPositive,
+                  fontWeight = FontWeight.SemiBold,
+                  fontSize = 13.sp,
+                )
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                  imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                  contentDescription = null,
+                  tint = palette.accentPositive,
+                  modifier = Modifier.size(16.dp),
+                )
+              }
             }
-            Button(
-              onClick = onConfirm,
-              colors = ButtonDefaults.buttonColors(containerColor = palette.accentPrimary),
-              shape = RoundedCornerShape(12.dp),
-              modifier = Modifier.weight(1f).height(48.dp).testTag("ai_draft_confirm_button"),
-            ) {
-              Text("确认写入", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            }
+            AiDraftStatus.CANCELLED -> Unit
           }
         }
-        AiDraftStatus.CONFIRMED -> {
-          OutlinedButton(
-            onClick = { onJumpToScreen(action.payload.targetScreen) },
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, palette.accentPositive.copy(alpha = 0.45f)),
-            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("ai_draft_view_button"),
+
+        // Animated tilted rubber-stamp seal on confirmation
+        if (action.status == AiDraftStatus.CONFIRMED) {
+          Box(
+            modifier =
+              Modifier.align(Alignment.TopEnd)
+                .padding(top = 34.dp, end = 12.dp)
+                .graphicsLayer {
+                  scaleX = stampScale
+                  scaleY = stampScale
+                  rotationZ = -12f
+                  alpha = stampAlpha
+                }
+                .border(
+                  width = 1.8.dp,
+                  color = palette.accentPositive.copy(alpha = 0.85f),
+                  shape = RoundedCornerShape(8.dp),
+                )
+                .background(
+                  color = paperColor.copy(alpha = 0.82f),
+                  shape = RoundedCornerShape(8.dp),
+                )
+                .padding(horizontal = 10.dp, vertical = 4.dp),
           ) {
             Text(
-              text = "前往「${action.payload.moduleLabel}」查看",
+              text = stampLabel,
+              fontFamily = JetBrainsMonoFamily,
+              fontSize = 12.sp,
+              fontWeight = FontWeight.ExtraBold,
+              letterSpacing = 1.6.sp,
               color = palette.accentPositive,
-              fontWeight = FontWeight.SemiBold,
-              fontSize = 13.sp,
-            )
-            Spacer(Modifier.width(6.dp))
-            Icon(
-              imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-              contentDescription = null,
-              tint = palette.accentPositive,
-              modifier = Modifier.size(16.dp),
             )
           }
         }
-        AiDraftStatus.CANCELLED -> Unit
+      }
+
+      // Serrated zig-zag bottom thermal receipt tear edge
+      Canvas(
+        modifier =
+          Modifier.fillMaxWidth()
+            .height(toothHeightDp)
+            .offset(y = (-1).dp),
+      ) {
+        val teethCount = 18
+        val step = size.width / teethCount
+        val h = size.height
+        val fillPath =
+          Path().apply {
+            moveTo(0f, 0f)
+            lineTo(size.width, 0f)
+            lineTo(size.width, h * 0.25f)
+            for (i in teethCount downTo 1) {
+              val midX = (i - 0.5f) * step
+              val leftX = (i - 1) * step
+              lineTo(midX, h)
+              lineTo(leftX, h * 0.25f)
+            }
+            close()
+          }
+        drawPath(path = fillPath, color = paperColor)
+
+        val edgePath =
+          Path().apply {
+            moveTo(0f, 0f)
+            lineTo(0f, h * 0.25f)
+            for (i in 0 until teethCount) {
+              val midX = (i + 0.5f) * step
+              val rightX = (i + 1) * step
+              lineTo(midX, h)
+              lineTo(rightX, h * 0.25f)
+            }
+            lineTo(size.width, 0f)
+          }
+        drawPath(
+          path = edgePath,
+          color = borderColor,
+          style = Stroke(width = 1.dp.toPx()),
+        )
       }
     }
   }
@@ -308,6 +504,19 @@ fun AiDraftReviewCard(
         showEditDialog = false
         onUpdateAndConfirm(updated)
       },
+    )
+  }
+}
+
+@Composable
+private fun ReceiptPerforationLine(color: Color) {
+  Canvas(modifier = Modifier.fillMaxWidth().height(1.dp)) {
+    drawLine(
+      color = color,
+      start = Offset(0f, size.height / 2f),
+      end = Offset(size.width, size.height / 2f),
+      strokeWidth = 1.dp.toPx(),
+      pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
     )
   }
 }

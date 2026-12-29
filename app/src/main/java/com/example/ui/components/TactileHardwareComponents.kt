@@ -2,9 +2,11 @@ package com.example.ui.components
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -22,9 +24,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,9 +42,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,6 +55,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.LocalPodPalette
+import com.example.viewmodel.HomeViewMode
 import com.example.viewmodel.PodScreen
 
 /**
@@ -98,16 +107,32 @@ fun TactileCard(
           .background(resolvedFace)
           .border(1.dp, resolvedBorder, shape)
           .drawBehind {
-            // Micro-bevel top highlight
-            val highlight =
-              if (palette.isDarkLcd) Color.White.copy(alpha = 0.09f)
-              else Color.White.copy(alpha = 0.85f)
+            // Anodized top-left directional bevel sheen for studio lighting consistency
+            val highlightStrong =
+              if (palette.isDarkLcd) Color.White.copy(alpha = 0.14f)
+              else Color.White.copy(alpha = 0.92f)
+            val highlightSoft =
+              if (palette.isDarkLcd) Color.White.copy(alpha = 0.02f)
+              else Color.White.copy(alpha = 0.18f)
             drawLine(
-              color = highlight,
+              brush = Brush.horizontalGradient(
+                colors = listOf(highlightStrong, highlightSoft),
+                startX = 0f,
+                endX = size.width,
+              ),
               start = Offset(14.dp.toPx(), 1.dp.toPx()),
               end = Offset(size.width - 14.dp.toPx(), 1.dp.toPx()),
-              strokeWidth = 1.2.dp.toPx(),
+              strokeWidth = 1.25.dp.toPx(),
             )
+            // Subtle dark-mode upper corner glow
+            if (palette.isDarkLcd) {
+              drawLine(
+                color = palette.accentPrimary.copy(alpha = 0.12f),
+                start = Offset(1.dp.toPx(), 16.dp.toPx()),
+                end = Offset(1.dp.toPx(), size.height * 0.55f),
+                strokeWidth = 1.dp.toPx(),
+              )
+            }
           }
           .then(
             if (onClick != null) {
@@ -420,88 +445,192 @@ fun TactileBackCircleButton(
 }
 
 /**
- * Stitch-inspired tactile floating bottom quick-nav pill (工具箱 / 罗盘定位 / 调音节拍).
+ * Three-Stage Hardware Command Dock:
+ * [ 今天 (Dynamic Bento Dashboard) ]  ( [AI] Voice Key )  [ 工具 (Full Matrix) ]
+ * Tap the center Lime key to open AI Command Deck; long-press to jump straight into voice input.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TactileFloatingNavBar(
   currentScreen: PodScreen,
-  onNavigate: (PodScreen) -> Unit,
+  homeViewMode: HomeViewMode = HomeViewMode.TODAY,
+  onSelectHomeMode: (HomeViewMode) -> Unit = {},
+  onOpenAi: () -> Unit = {},
+  onOpenAiVoice: () -> Unit = {},
+  onNavigate: (PodScreen) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val palette = LocalPodPalette.current
-  val items =
-    listOf(
-      Triple(PodScreen.MAIN_MENU, "工具箱", Icons.Rounded.GridView),
-      Triple(PodScreen.OUTDOOR_LAB, "罗盘定位", Icons.Rounded.Explore),
-      Triple(PodScreen.MUSIC_STUDIO, "调音节拍", Icons.Rounded.MusicNote),
-    )
+  val haptics = LocalHapticFeedback.current
+  val centerInteraction = remember { MutableInteractionSource() }
+  val isCenterPressed by centerInteraction.collectIsPressedAsState()
+  val centerPressOffset by animateDpAsState(
+    targetValue = if (isCenterPressed) 3.dp else 0.dp,
+    animationSpec = spring(stiffness = 780f),
+    label = "aiKeyPress",
+  )
 
+  val isTodaySelected = currentScreen == PodScreen.MAIN_MENU && homeViewMode == HomeViewMode.TODAY
+  val isToolsSelected =
+    (currentScreen == PodScreen.MAIN_MENU && homeViewMode == HomeViewMode.TOOLS) ||
+      currentScreen != PodScreen.MAIN_MENU
+
+  Box(
+    contentAlignment = Alignment.Center,
+    modifier = modifier.height(68.dp),
+  ) {
+    // Horizontal anodized pill track
+    Box(
+      modifier =
+        Modifier.align(Alignment.BottomCenter)
+          .shadow(
+            elevation = 16.dp,
+            shape = RoundedCornerShape(999.dp),
+            ambientColor = Color.Black.copy(alpha = if (palette.isDarkLcd) 0.45f else 0.12f),
+            spotColor = Color.Black.copy(alpha = if (palette.isDarkLcd) 0.50f else 0.16f),
+          )
+          .clip(RoundedCornerShape(999.dp))
+          .background(palette.lipNeutral)
+          .padding(bottom = 3.dp),
+    ) {
+      Row(
+        modifier =
+          Modifier.clip(RoundedCornerShape(999.dp))
+            .background(palette.lcdSurface.copy(alpha = if (palette.isDarkLcd) 0.94f else 0.97f))
+            .border(1.dp, palette.lcdDivider, RoundedCornerShape(999.dp))
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        DockTabPill(
+          label = "今天",
+          icon = Icons.Rounded.Today,
+          selected = isTodaySelected,
+          onClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onSelectHomeMode(HomeViewMode.TODAY)
+            onNavigate(PodScreen.MAIN_MENU)
+          },
+          modifier = Modifier.testTag("floating_nav_today"),
+        )
+
+        // Spacer reserved for raised center physical AI key
+        Spacer(Modifier.width(66.dp))
+
+        DockTabPill(
+          label = "工具",
+          icon = Icons.Rounded.GridView,
+          selected = isToolsSelected,
+          onClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onSelectHomeMode(HomeViewMode.TOOLS)
+            onNavigate(PodScreen.MAIN_MENU)
+          },
+          modifier = Modifier.testTag("floating_nav_tools"),
+        )
+      }
+    }
+
+    // Center Raised Fluorescent Lime AI Voice Hardware Key
+    Box(
+      modifier =
+        Modifier.align(Alignment.TopCenter)
+          .size(62.dp)
+          .shadow(
+            elevation = if (isCenterPressed) 4.dp else 12.dp,
+            shape = CircleShape,
+            ambientColor = palette.limeLip.copy(alpha = 0.45f),
+            spotColor = palette.limeLip.copy(alpha = 0.55f),
+          )
+          .clip(CircleShape)
+          .background(palette.limeLip)
+          .padding(bottom = 4.dp),
+    ) {
+      Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+          Modifier.matchParentSize()
+            .offset(y = centerPressOffset)
+            .clip(CircleShape)
+            .background(
+              Brush.verticalGradient(
+                listOf(palette.limeAccent, palette.limeAccent.copy(alpha = 0.90f)),
+              ),
+            )
+            .border(1.5.dp, Color.White.copy(alpha = 0.55f), CircleShape)
+            .combinedClickable(
+              interactionSource = centerInteraction,
+              indication = null,
+              onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onOpenAi()
+              },
+              onLongClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onOpenAiVoice()
+              },
+            )
+            .testTag("floating_ai_voice_key"),
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.Mic,
+          contentDescription = "AI 语音指令台（轻点对话，长按说话）",
+          tint = palette.limeOnColor,
+          modifier = Modifier.size(25.dp),
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun DockTabPill(
+  label: String,
+  icon: ImageVector,
+  selected: Boolean,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val palette = LocalPodPalette.current
   Box(
     modifier =
       modifier
-        .shadow(
-          elevation = 14.dp,
-          shape = RoundedCornerShape(999.dp),
-          ambientColor = Color.Black.copy(alpha = 0.14f),
-          spotColor = Color.Black.copy(alpha = 0.18f),
-        )
+        .height(48.dp)
         .clip(RoundedCornerShape(999.dp))
-        .background(palette.lipNeutral)
-        .padding(bottom = 3.dp),
+        .then(
+          if (selected) {
+            Modifier.background(palette.primaryLip).padding(bottom = 2.dp)
+          } else {
+            Modifier
+          }
+        )
+        .clickable(onClick = onClick),
+    contentAlignment = Alignment.Center,
   ) {
     Row(
       modifier =
-        Modifier.clip(RoundedCornerShape(999.dp))
-          .background(palette.lcdSurface.copy(alpha = 0.96f))
-          .border(1.dp, palette.lcdDivider, RoundedCornerShape(999.dp))
-          .padding(horizontal = 6.dp, vertical = 5.dp),
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
+        Modifier.height(if (selected) 46.dp else 48.dp)
+          .clip(RoundedCornerShape(999.dp))
+          .background(if (selected) palette.accentPrimary else Color.Transparent)
+          .padding(horizontal = 18.dp),
       verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-      items.forEach { (screen, label, icon) ->
-        val selected = currentScreen == screen
-        Box(
-          modifier =
-            Modifier.height(48.dp)
-              .clip(RoundedCornerShape(999.dp))
-              .then(
-                if (selected) {
-                  Modifier.background(palette.primaryLip).padding(bottom = 2.dp)
-                } else {
-                  Modifier
-                }
-              )
-              .clickable(onClick = { onNavigate(screen) })
-              .testTag("floating_nav_${screen.name.lowercase()}"),
-          contentAlignment = Alignment.Center,
-        ) {
-          Row(
-            modifier =
-              Modifier.height(if (selected) 46.dp else 48.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(if (selected) palette.accentPrimary else Color.Transparent)
-                .padding(horizontal = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-          ) {
-            Icon(
-              imageVector = icon,
-              contentDescription = label,
-              tint = if (selected) Color.White else palette.lcdTextSecondary,
-              modifier = Modifier.size(16.dp),
-            )
-            Text(
-              text = label,
-              style = MaterialTheme.typography.labelMedium.copy(
-                fontSize = 11.5.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-              ),
-              color = if (selected) Color.White else palette.lcdTextSecondary,
-              maxLines = 1,
-            )
-          }
-        }
-      }
+      Icon(
+        imageVector = icon,
+        contentDescription = label,
+        tint = if (selected) Color.White else palette.lcdTextSecondary,
+        modifier = Modifier.size(17.dp),
+      )
+      Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium.copy(
+          fontSize = 12.5.sp,
+          fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+        ),
+        color = if (selected) Color.White else palette.lcdTextSecondary,
+        maxLines = 1,
+      )
     }
   }
 }

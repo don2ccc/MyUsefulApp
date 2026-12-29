@@ -27,6 +27,7 @@ data class AiChatMessage(
 
 data class AiChatUiState(
   val isOverlayOpen: Boolean = false,
+  val autoStartVoiceToken: Long = 0L,
   val isSending: Boolean = false,
   val activeToolStatus: String? = null,
   val messages: List<AiChatMessage> = emptyList(),

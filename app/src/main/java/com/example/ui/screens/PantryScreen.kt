@@ -297,8 +297,8 @@ private fun PantryInventoryTab(
 
   LazyColumn(
     modifier = Modifier.fillMaxSize(),
-    verticalArrangement = Arrangement.spacedBy(10.dp),
-    contentPadding = PaddingValues(bottom = 96.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+    contentPadding = PaddingValues(bottom = 112.dp),
   ) {
     // Voice AI quick bar
     item {
@@ -708,8 +708,8 @@ private fun FamilyRecipesTab(
 
   LazyColumn(
     modifier = Modifier.fillMaxSize(),
-    verticalArrangement = Arrangement.spacedBy(10.dp),
-    contentPadding = PaddingValues(bottom = 96.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+    contentPadding = PaddingValues(bottom = 112.dp),
   ) {
     // AI quick recipe capture bar
     item {

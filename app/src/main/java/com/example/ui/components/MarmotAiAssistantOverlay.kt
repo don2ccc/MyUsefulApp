@@ -67,6 +67,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -97,11 +98,11 @@ import com.example.viewmodel.PodScreen
 
 private val STARTER_PROMPTS =
   listOf(
+    "买了两斤西红柿、一盒鸡蛋和鲜牛奶放冰箱",
+    "看看冰箱里什么快过期了，推荐今晚吃什么",
     "今天保养汽车换了机油，花了 700 元",
-    "帮我点亮接机弹幕：在这里等你",
-    "帮我摇两颗纯随机骰子",
-    "我今年和人生各过了多少？",
-    "查一下爱车保养有没有快到期的",
+    "帮我看看今天的用药和关爱打卡情况",
+    "帮我记一道家常菜：番茄炒蛋",
     "打开 120 BPM 节拍器",
   )
 
@@ -181,6 +182,7 @@ fun MarmotAiGlassChatOverlay(
     animationSpec = tween(180),
     label = "aiChatCardHeight",
   )
+  var lastHandledVoiceToken by remember { mutableLongStateOf(0L) }
   BackHandler(enabled = visible) { onClose() }
 
   AnimatedVisibility(
@@ -442,6 +444,16 @@ fun MarmotAiGlassChatOverlay(
           LaunchedEffect(visible) {
             if (!visible) {
               speechController.stop()
+            }
+          }
+
+          LaunchedEffect(visible, aiState.autoStartVoiceToken) {
+            if (visible && aiState.autoStartVoiceToken > 0L && aiState.autoStartVoiceToken != lastHandledVoiceToken) {
+              lastHandledVoiceToken = aiState.autoStartVoiceToken
+              if (!speechController.isListening) {
+                dictationPrefix = inputDraft
+                speechController.toggle()
+              }
             }
           }
 
