@@ -1,4 +1,6 @@
 # Marmot Kit / 多功能随身工具箱
+<img width="1344" height="756" alt="image" src="https://github.com/user-attachments/assets/45668615-5bc0-4fc8-95d6-3b31d0c83da0" />
+
 
 [中文](#中文) · [English](#english)
 
