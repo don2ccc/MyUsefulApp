@@ -48,6 +48,9 @@ import com.example.data.VehicleEntity
 import com.example.data.WorkoutPlan
 import com.example.data.WorkoutRecord
 import com.example.medication.MedicationReminderScheduler
+import com.example.security.PrivacyAuthMode
+import com.example.security.PrivacyLockConfig
+import com.example.security.PrivacyLockTimeout
 import com.example.sensors.MagneticDetectorManager
 import com.example.sensors.MagneticDetectorState
 import com.example.sensors.MagneticFieldMath
@@ -56,9 +59,21 @@ import com.example.sensors.OutdoorTelemetryState
 import com.example.social.BombGuessOutcome
 import com.example.social.LedMarqueeConfig
 import com.example.social.SocialPartyMath
+import com.example.transfer.LanDirectSender
+import com.example.transfer.LanDiscoveryBeacon
+import com.example.transfer.LanPeerDevice
+import com.example.transfer.LanTransferCallbacks
+import com.example.transfer.LanTransferMode
+import com.example.transfer.LanTransferServer
+import com.example.transfer.LanTransferUiState
+import com.example.transfer.LanTransferUtils
+import com.example.transfer.TransferLogItem
+import com.example.transfer.TransferStatus
+import com.example.transfer.resolveShareableFile
 import com.example.ui.theme.ShellFinish
 import com.example.widget.LifeProgressWidgetProvider
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,6 +95,7 @@ enum class PodScreen(val title: String, val badge: String) {
   CAR_CARE("爱车养护", "AUTO"),
   MEDICATION_CARE("健康助手", "CARE"),
   PANTRY_CARE("家庭食库", "FOOD"),
+  LAN_TRANSFER("口袋快传", "LAN"),
   SOCIAL_PARTY("社交场合", "PARTY"),
   LIFE_PROGRESS("人生进度", "LIFE"),
   SETTINGS("机身设置", "SETUP"),
@@ -304,6 +320,7 @@ data class PodMainUiState(
   val carCare: CarCareUiState = CarCareUiState(),
   val medication: MedicationUiState = MedicationUiState(),
   val pantry: PantryUiState = PantryUiState(),
+  val lanTransfer: LanTransferUiState = LanTransferUiState(),
   val socialParty: SocialPartyUiState = SocialPartyUiState(),
   val hapticPulseCounter: Long = 0L,
 )
@@ -320,12 +337,28 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
   val outdoorManager = OutdoorTelemetryManager(application)
   val magnetManager = MagneticDetectorManager(application)
 
+  private val initialPrivacyEnabled = PodPreferencesRepository.isPrivacyLockEnabledSync(application)
+  private val initialHideInRecents = PodPreferencesRepository.isHideInRecentsSync(application)
+
   val settings: StateFlow<PodSettingsState> =
     prefsRepo.settingsFlow.stateIn(
       scope = viewModelScope,
       started = SharingStarted.WhileSubscribed(5000),
-      initialValue = PodSettingsState(),
+      initialValue =
+        PodSettingsState(
+          privacyLock =
+            PrivacyLockConfig(
+              enabled = initialPrivacyEnabled,
+              hideInRecents = initialHideInRecents,
+            )
+        ),
     )
+
+  private val _isAppLocked = MutableStateFlow(initialPrivacyEnabled)
+  val isAppLocked: StateFlow<Boolean> = _isAppLocked.asStateFlow()
+
+  private var isAuthPromptInFlight = false
+  private var lastBackgroundedAtElapsedMs: Long? = null
 
   val outdoorState: StateFlow<OutdoorTelemetryState> = outdoorManager.state
   val magnetState: StateFlow<MagneticDetectorState> = magnetManager.state
@@ -618,6 +651,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
       PodScreen.CAR_CARE -> {}
       PodScreen.MEDICATION_CARE -> {}
       PodScreen.PANTRY_CARE -> {}
+      PodScreen.LAN_TRANSFER -> {}
       PodScreen.SOCIAL_PARTY -> {}
       PodScreen.LIFE_PROGRESS -> {}
       PodScreen.SETTINGS -> {
@@ -644,8 +678,9 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
             5 -> PodScreen.CAR_CARE
             6 -> PodScreen.MEDICATION_CARE
             7 -> PodScreen.PANTRY_CARE
-            8 -> PodScreen.SOCIAL_PARTY
-            9 -> PodScreen.LIFE_PROGRESS
+            8 -> PodScreen.LAN_TRANSFER
+            9 -> PodScreen.SOCIAL_PARTY
+            10 -> PodScreen.LIFE_PROGRESS
             else -> PodScreen.SETTINGS
           }
         openScreen(target)
@@ -698,6 +733,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
       PodScreen.CAR_CARE -> {}
       PodScreen.MEDICATION_CARE -> {}
       PodScreen.PANTRY_CARE -> {}
+      PodScreen.LAN_TRANSFER -> {}
       PodScreen.SOCIAL_PARTY -> {
         when (state.socialParty.activeTab) {
           SocialPartyTab.LED -> setLedFullscreen(!state.socialParty.isLedFullscreen)
@@ -750,6 +786,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
         val curIdx = branches.indexOf(state.pantry.activeBranch)
         setPantryBranch(branches[(curIdx - 1 + branches.size) % branches.size])
       }
+      PodScreen.LAN_TRANSFER -> {}
       PodScreen.SOCIAL_PARTY -> {
         val tabs = SocialPartyTab.entries
         val curIdx = tabs.indexOf(state.socialParty.activeTab)
@@ -799,6 +836,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
         val curIdx = branches.indexOf(state.pantry.activeBranch)
         setPantryBranch(branches[(curIdx + 1) % branches.size])
       }
+      PodScreen.LAN_TRANSFER -> {}
       PodScreen.SOCIAL_PARTY -> {
         val tabs = SocialPartyTab.entries
         val curIdx = tabs.indexOf(state.socialParty.activeTab)
@@ -862,6 +900,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
       PodScreen.CAR_CARE -> {}
       PodScreen.MEDICATION_CARE -> {}
       PodScreen.PANTRY_CARE -> {}
+      PodScreen.LAN_TRANSFER -> {}
       PodScreen.SOCIAL_PARTY -> {}
       PodScreen.LIFE_PROGRESS -> {}
       PodScreen.SETTINGS -> {
@@ -2869,6 +2908,370 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
     }
   }
 
+  // --- Privacy Lock & Verification ---
+
+  fun setAuthPromptInFlight(inFlight: Boolean) {
+    isAuthPromptInFlight = inFlight
+  }
+
+  fun unlockApp() {
+    lastBackgroundedAtElapsedMs = null
+    _isAppLocked.value = false
+  }
+
+  fun lockAppNow() {
+    if (settings.value.privacyLock.enabled || PodPreferencesRepository.isPrivacyLockEnabledSync(getApplication())) {
+      lastBackgroundedAtElapsedMs = null
+      _isAppLocked.value = true
+    }
+  }
+
+  fun onAppMovedToBackground() {
+    if (isAuthPromptInFlight) return
+    val enabled = settings.value.privacyLock.enabled || PodPreferencesRepository.isPrivacyLockEnabledSync(getApplication())
+    if (enabled) {
+      lastBackgroundedAtElapsedMs = SystemClock.elapsedRealtime()
+    }
+  }
+
+  fun onAppReturnedToForeground() {
+    if (isAuthPromptInFlight) return
+    val cfg = settings.value.privacyLock
+    val enabled = cfg.enabled || PodPreferencesRepository.isPrivacyLockEnabledSync(getApplication())
+    if (!enabled) {
+      _isAppLocked.value = false
+      lastBackgroundedAtElapsedMs = null
+      return
+    }
+    val bgAt = lastBackgroundedAtElapsedMs ?: return
+    val elapsed = SystemClock.elapsedRealtime() - bgAt
+    if (elapsed >= cfg.lockTimeout.timeoutMillis) {
+      _isAppLocked.value = true
+    }
+    lastBackgroundedAtElapsedMs = null
+  }
+
+  fun savePrivacyLockConfig(
+    enabled: Boolean,
+    authMode: PrivacyAuthMode,
+    lockTimeout: PrivacyLockTimeout,
+    hideInRecents: Boolean,
+  ) {
+    viewModelScope.launch {
+      prefsRepo.savePrivacyLockConfig(
+        enabled = enabled,
+        authMode = authMode,
+        lockTimeout = lockTimeout,
+        hideInRecents = hideInRecents,
+      )
+      if (!enabled) {
+        _isAppLocked.value = false
+        lastBackgroundedAtElapsedMs = null
+      }
+    }
+  }
+
+  fun savePrivacyPasscode(pin: String) {
+    viewModelScope.launch {
+      prefsRepo.savePrivacyPasscode(pin)
+    }
+  }
+
+  fun clearPrivacyPasscode() {
+    viewModelScope.launch {
+      prefsRepo.clearPrivacyPasscode()
+    }
+  }
+
+  suspend fun verifyPrivacyPasscode(pin: String): Boolean =
+    prefsRepo.verifyPrivacyPasscode(pin)
+
+  // --- Pocket Fast Transfer (Zero-Data LAN Transfer) ---
+
+  private var lanServer: LanTransferServer? = null
+  private var lanBeacon: LanDiscoveryBeacon? = null
+
+  fun enterLanTransferScreen() {
+    refreshLanNetwork()
+    if (lanBeacon == null) {
+      lanBeacon =
+        LanDiscoveryBeacon { peer ->
+          _uiState.update { ui ->
+            val now = System.currentTimeMillis()
+            val fresh =
+              (ui.lanTransfer.nearbyPeers.filter { it.id != peer.id && now - it.lastSeenMillis < 10_000L } + peer)
+                .sortedBy { it.deviceName }
+            ui.copy(lanTransfer = ui.lanTransfer.copy(nearbyPeers = fresh))
+          }
+        }.also { it.start() }
+    }
+  }
+
+  fun leaveLanTransferScreen() {
+    // Keep server running if actively transferring? Stop beacon discovery cleanly
+    lanBeacon?.stop()
+    lanBeacon = null
+    if (!_uiState.value.lanTransfer.isServerRunning) {
+      stopLanServerInternal()
+    }
+  }
+
+  fun refreshLanNetwork() {
+    val ip = LanTransferUtils.findLocalLanIp()
+    _uiState.update { ui ->
+      val lt = ui.lanTransfer
+      val nextUrl =
+        if (lt.isServerRunning && ip != null && lt.serverPort > 0) {
+          "http://$ip:${lt.serverPort}/?t=${lt.sessionToken}"
+        } else {
+          lt.shareUrl
+        }
+      ui.copy(
+        lanTransfer =
+          lt.copy(
+            localIp = ip,
+            shareUrl = nextUrl,
+            statusMessage =
+              if (ip == null) "请先连接同一 Wi-Fi，或开启手机热点让对方连入"
+              else if (lt.isServerRunning) lt.statusMessage
+              else null,
+            isError = ip == null,
+          )
+      )
+    }
+  }
+
+  fun setLanTransferMode(mode: LanTransferMode) {
+    if (_uiState.value.lanTransfer.mode == mode) return
+    if (_uiState.value.lanTransfer.isServerRunning) {
+      stopLanServerInternal()
+    }
+    _uiState.update { ui ->
+      ui.copy(
+        lanTransfer =
+          ui.lanTransfer.copy(
+            mode = mode,
+            statusMessage = null,
+            isError = false,
+          )
+      )
+    }
+    lanBeacon?.advertiseMode = mode
+  }
+
+  fun addLanShareUris(uris: List<android.net.Uri>) {
+    viewModelScope.launch(Dispatchers.IO) {
+      val resolved = uris.map { resolveShareableFile(getApplication(), it) }
+      _uiState.update { ui ->
+        val existingUris = ui.lanTransfer.selectedFiles.map { it.uri }.toSet()
+        val dedup = resolved.filterNot { it.uri in existingUris }
+        ui.copy(
+          lanTransfer =
+            ui.lanTransfer.copy(
+              selectedFiles = ui.lanTransfer.selectedFiles + dedup,
+              statusMessage = null,
+              isError = false,
+            )
+        )
+      }
+    }
+  }
+
+  fun removeLanShareFile(fileId: String) {
+    _uiState.update { ui ->
+      ui.copy(
+        lanTransfer =
+          ui.lanTransfer.copy(
+            selectedFiles = ui.lanTransfer.selectedFiles.filterNot { it.id == fileId }
+          )
+      )
+    }
+  }
+
+  fun clearLanShareFiles() {
+    _uiState.update { ui ->
+      ui.copy(lanTransfer = ui.lanTransfer.copy(selectedFiles = emptyList()))
+    }
+  }
+
+  fun clearLanTransfers() {
+    _uiState.update { ui ->
+      ui.copy(
+        lanTransfer =
+          ui.lanTransfer.copy(
+            transfers = emptyList(),
+            totalTransferredBytes = 0L,
+            currentSpeedBytesPerSec = 0.0,
+          )
+      )
+    }
+  }
+
+  fun toggleLanServer() {
+    if (_uiState.value.lanTransfer.isServerRunning) {
+      stopLanServerInternal()
+      return
+    }
+    val ip = LanTransferUtils.findLocalLanIp()
+    if (ip == null) {
+      _uiState.update { ui ->
+        ui.copy(
+          lanTransfer =
+            ui.lanTransfer.copy(
+              localIp = null,
+              statusMessage = "未检测到局域网 Wi-Fi / 热点 IP，请先连接同一网络",
+              isError = true,
+            )
+        )
+      }
+      return
+    }
+    val mode = _uiState.value.lanTransfer.mode
+    if (mode == LanTransferMode.SEND && _uiState.value.lanTransfer.selectedFiles.isEmpty()) {
+      _uiState.update { ui ->
+        ui.copy(
+          lanTransfer =
+            ui.lanTransfer.copy(
+              statusMessage = "请先选择至少一个照片、视频或文件",
+              isError = true,
+            )
+        )
+      }
+      return
+    }
+
+    val token = LanTransferUtils.generateSessionToken()
+    val pin = LanTransferUtils.generatePairingCode()
+    val server =
+      LanTransferServer(
+        context = getApplication(),
+        mode = mode,
+        sharedFilesProvider = { _uiState.value.lanTransfer.selectedFiles },
+        sessionToken = token,
+        pairingCode = pin,
+        callbacks =
+          object : LanTransferCallbacks {
+            override fun onTransferUpdated(item: TransferLogItem) {
+              updateLanTransferItem(item)
+            }
+
+            override fun onStatus(message: String, isError: Boolean) {
+              _uiState.update { ui ->
+                ui.copy(lanTransfer = ui.lanTransfer.copy(statusMessage = message, isError = isError))
+              }
+            }
+          },
+      )
+
+    runCatching {
+      val port = server.start()
+      lanServer = server
+      lanBeacon?.advertisePort = port
+      lanBeacon?.advertiseMode = mode
+      val url = "http://$ip:$port/?t=$token"
+      _uiState.update { ui ->
+        ui.copy(
+          lanTransfer =
+            ui.lanTransfer.copy(
+              isServerRunning = true,
+              localIp = ip,
+              serverPort = port,
+              sessionToken = token,
+              pairingCode = pin,
+              shareUrl = url,
+              statusMessage = "局域网快传通道已开启，仅在同一 Wi-Fi 内有效",
+              isError = false,
+            )
+        )
+      }
+    }.onFailure { err ->
+      server.stop()
+      _uiState.update { ui ->
+        ui.copy(
+          lanTransfer =
+            ui.lanTransfer.copy(
+              isServerRunning = false,
+              statusMessage = "启动失败：${err.localizedMessage ?: "端口不可用"}",
+              isError = true,
+            )
+        )
+      }
+    }
+  }
+
+  private fun stopLanServerInternal() {
+    lanServer?.stop()
+    lanServer = null
+    lanBeacon?.advertisePort = 0
+    _uiState.update { ui ->
+      ui.copy(
+        lanTransfer =
+          ui.lanTransfer.copy(
+            isServerRunning = false,
+            serverPort = 0,
+            sessionToken = "",
+            pairingCode = "",
+            shareUrl = "",
+            currentSpeedBytesPerSec = 0.0,
+            statusMessage = "快传通道已关闭，临时链接已失效",
+            isError = false,
+          )
+      )
+    }
+  }
+
+  fun sendLanFilesToPeer(peer: LanPeerDevice, pairingPin: String) {
+    val files = _uiState.value.lanTransfer.selectedFiles
+    if (files.isEmpty()) return
+    viewModelScope.launch(Dispatchers.IO) {
+      var successCount = 0
+      var lastErr: String? = null
+      for (file in files) {
+        val result =
+          LanDirectSender.pushFile(
+            context = getApplication(),
+            peerIp = peer.ip,
+            peerPort = peer.port,
+            pairingPin = pairingPin,
+            file = file,
+            onProgress = { item -> updateLanTransferItem(item) },
+          )
+        if (result.isSuccess) successCount++ else lastErr = result.exceptionOrNull()?.localizedMessage
+      }
+      _uiState.update { ui ->
+        ui.copy(
+          lanTransfer =
+            ui.lanTransfer.copy(
+              statusMessage =
+                if (successCount == files.size) "已直推全部 $successCount 个文件到 ${peer.deviceName}"
+                else "成功 $successCount/${files.size} 个${lastErr?.let { " · $it" } ?: ""}",
+              isError = successCount < files.size,
+            )
+        )
+      }
+    }
+  }
+
+  private fun updateLanTransferItem(item: TransferLogItem) {
+    _uiState.update { ui ->
+      val prev = ui.lanTransfer.transfers
+      val idx = prev.indexOfFirst { it.id == item.id }
+      val nextList =
+        if (idx >= 0) prev.toMutableList().apply { set(idx, item) }
+        else (listOf(item) + prev).take(40)
+      val activeSpeed = nextList.filter { it.status == TransferStatus.ACTIVE }.sumOf { it.speedBytesPerSec }
+      val totalDone = nextList.sumOf { it.transferredBytes }
+      ui.copy(
+        lanTransfer =
+          ui.lanTransfer.copy(
+            transfers = nextList,
+            currentSpeedBytesPerSec = activeSpeed,
+            totalTransferredBytes = totalDone,
+          )
+      )
+    }
+  }
+
   override fun onCleared() {
     super.onCleared()
     micJob?.cancel()
@@ -2879,6 +3282,8 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
     magnetFeedbackJob?.cancel()
     diceRollJob?.cancel()
     aiSendJob?.cancel()
+    lanBeacon?.stop()
+    lanServer?.stop()
     outdoorManager.stopLocationUpdates()
     outdoorManager.stopSensors()
     magnetManager.stopScanning()

@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Straighten
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
@@ -231,6 +232,7 @@ private enum class HomeToolCategory(val label: String) {
   GARAGE("车库"),
   SOCIAL("社交"),
   LIFE("人生"),
+  TRANSFER("快传"),
 }
 
 private data class HomeToolItem(
@@ -542,6 +544,25 @@ fun PodMainMenuScreen(
         badgeTint = Color.White,
         accentTextColor = palette.accentWarning,
         testTag = "menu_life_progress_card",
+      ),
+      HomeToolItem(
+        id = "lan_transfer",
+        screen = PodScreen.LAN_TRANSFER,
+        title = "口袋快传",
+        subtitle = "扫码直连 · 零流量",
+        badgeText =
+          when {
+            uiState.lanTransfer.isServerRunning -> "通道开启"
+            uiState.lanTransfer.transfers.isNotEmpty() -> "已传 ${uiState.lanTransfer.transfers.size}"
+            else -> "局域网秒传"
+          },
+        category = HomeToolCategory.TRANSFER,
+        icon = Icons.Rounded.SwapHoriz,
+        badgeFace = if (uiState.lanTransfer.isServerRunning) palette.limeAccent else palette.accentPrimary,
+        badgeLip = if (uiState.lanTransfer.isServerRunning) palette.limeLip else palette.primaryLip,
+        badgeTint = if (uiState.lanTransfer.isServerRunning) palette.limeOnColor else Color.White,
+        accentTextColor = if (uiState.lanTransfer.isServerRunning) palette.accentPositive else palette.accentPrimary,
+        testTag = "menu_lan_transfer_card",
       ),
     )
 
@@ -940,9 +961,16 @@ fun PodSettingsScreen(
   onSaveAiConfig: (AiProviderType, String, String, String?) -> Unit,
   onClearAiKey: () -> Unit,
   onTestAiConnection: () -> Unit,
+  onSavePrivacyLockConfig: (Boolean, com.example.security.PrivacyAuthMode, com.example.security.PrivacyLockTimeout, Boolean) -> Unit = { _, _, _, _ -> },
+  onSavePrivacyPasscode: (String) -> Unit = {},
+  onClearPrivacyPasscode: () -> Unit = {},
+  onVerifyPrivacyPasscode: suspend (String) -> Boolean = { false },
+  onSetAuthPromptInFlight: (Boolean) -> Unit = {},
+  onLockNow: () -> Unit = {},
 ) {
   val palette = LocalPodPalette.current
   var showAiConfigDialog by remember { mutableStateOf(false) }
+  var showPrivacyDialog by remember { mutableStateOf(false) }
 
   Column(
     modifier =
@@ -1056,6 +1084,15 @@ fun PodSettingsScreen(
       aiState = aiState,
       onClick = { showAiConfigDialog = true },
     )
+
+    PrivacySettingsEntryRow(
+      selected = selectedIndex == 5,
+      config = settings.privacyLock,
+      onClick = {
+        onSelectIndex(5)
+        showPrivacyDialog = true
+      },
+    )
   }
 
   if (showAiConfigDialog) {
@@ -1065,6 +1102,19 @@ fun PodSettingsScreen(
       onSaveAiConfig = onSaveAiConfig,
       onClearApiKey = onClearAiKey,
       onTestConnection = onTestAiConnection,
+    )
+  }
+
+  if (showPrivacyDialog) {
+    PrivacySettingsDialog(
+      config = settings.privacyLock,
+      onDismiss = { showPrivacyDialog = false },
+      onUpdateConfig = onSavePrivacyLockConfig,
+      onSavePasscode = onSavePrivacyPasscode,
+      onClearPasscode = onClearPrivacyPasscode,
+      onVerifyPin = onVerifyPrivacyPasscode,
+      onSetPromptInFlight = onSetAuthPromptInFlight,
+      onLockNow = onLockNow,
     )
   }
 }

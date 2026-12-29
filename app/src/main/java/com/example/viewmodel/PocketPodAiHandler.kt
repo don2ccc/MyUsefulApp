@@ -81,6 +81,7 @@ object PocketPodAiHandler {
         "draft_pantry_items_batch" -> handleDraftPantryBatch(args)
         "draft_pantry_consume" -> handleDraftPantryConsume(vm, args)
         "draft_family_recipe" -> handleDraftFamilyRecipe(args)
+        "get_lan_transfer_summary" -> handleLanTransferSummary(vm)
         else ->
           ToolExecutionResult(
             jsonPayload = JSONObject().put("error", "未知工具名称：$toolName"),
@@ -1574,6 +1575,29 @@ object PocketPodAiHandler {
           .put("note", "已整理好家庭菜谱草稿，尚未写入。请提示用户核对步骤后点击「确认写入」。"),
       badge = AiToolActionBadge("draft_family_recipe", "待确认 · 菜谱 $title", PodScreen.PANTRY_CARE),
       pendingAction = AiPendingAction(payload = draft),
+    )
+  }
+
+  private fun handleLanTransferSummary(vm: PocketPodViewModel): ToolExecutionResult {
+    val lt = vm.uiState.value.lanTransfer
+    val payload =
+      JSONObject()
+        .put("is_server_running", lt.isServerRunning)
+        .put("mode", lt.mode.label)
+        .put("local_ip", lt.localIp ?: "未检测到局域网 IP")
+        .put("selected_file_count", lt.selectedFiles.size)
+        .put("nearby_peer_count", lt.nearbyPeers.size)
+        .put("transfer_count", lt.transfers.size)
+        .put("total_transferred_bytes", lt.totalTransferredBytes)
+        .put("note", "安全说明：出于隐私保护，配对码与临时会话链接不在 AI 工具中返回，请引导用户在口袋快传页面查看。")
+    return ToolExecutionResult(
+      jsonPayload = payload,
+      badge =
+        AiToolActionBadge(
+          toolName = "get_lan_transfer_summary",
+          summaryLabel = if (lt.isServerRunning) "快传通道已开启" else "快传待机中",
+          targetScreen = PodScreen.LAN_TRANSFER,
+        ),
     )
   }
 }

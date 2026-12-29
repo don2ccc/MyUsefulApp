@@ -7,6 +7,10 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.life.LifeBarDimension
+import com.example.security.PasscodeHasher
+import com.example.security.PrivacyAuthMode
+import com.example.security.PrivacyLockConfig
+import com.example.security.PrivacyLockTimeout
 import com.example.social.LedDisplayStyle
 import com.example.social.LedMarqueeColorPreset
 import com.example.social.LedMarqueeConfig
@@ -14,6 +18,7 @@ import com.example.social.LedSizeTier
 import com.example.social.LedSpeedTier
 import com.example.ui.theme.ShellFinish
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 
@@ -41,6 +46,7 @@ data class PodSettingsState(
   val homeMotto: String = DEFAULT_HOME_MOTTO,
   val lifeConfig: LifeProgressConfig = LifeProgressConfig(),
   val ledConfig: LedMarqueeConfig = LedMarqueeConfig(),
+  val privacyLock: PrivacyLockConfig = PrivacyLockConfig(),
 ) {
   companion object {
     const val DEFAULT_HOME_MOTTO = "保持好奇，随时出发"
@@ -80,6 +86,13 @@ class PodPreferencesRepository(private val context: Context) {
     val LED_SIZE = stringPreferencesKey("led_size")
     val LED_LANDSCAPE = booleanPreferencesKey("led_landscape")
     val LED_BLINK = booleanPreferencesKey("led_blink")
+
+    // Privacy Lock keys
+    val PRIVACY_LOCK_ENABLED = booleanPreferencesKey("privacy_lock_enabled")
+    val PRIVACY_AUTH_MODE = stringPreferencesKey("privacy_auth_mode")
+    val PRIVACY_LOCK_TIMEOUT = stringPreferencesKey("privacy_lock_timeout")
+    val PRIVACY_HIDE_RECENTS = booleanPreferencesKey("privacy_hide_recents")
+    val PRIVACY_PASSCODE_HASH = stringPreferencesKey("privacy_passcode_hash")
   }
 
   val settingsFlow: Flow<PodSettingsState> =
@@ -137,6 +150,27 @@ class PodPreferencesRepository(private val context: Context) {
           isBlinkEnabled = prefs[Keys.LED_BLINK] ?: false,
         )
 
+      val privacyAuthMode =
+        runCatching {
+          PrivacyAuthMode.valueOf(
+            prefs[Keys.PRIVACY_AUTH_MODE] ?: PrivacyAuthMode.SYSTEM_BIOMETRIC_OR_DEVICE.name
+          )
+        }.getOrDefault(PrivacyAuthMode.SYSTEM_BIOMETRIC_OR_DEVICE)
+      val privacyTimeout =
+        runCatching {
+          PrivacyLockTimeout.valueOf(
+            prefs[Keys.PRIVACY_LOCK_TIMEOUT] ?: PrivacyLockTimeout.ONE_MINUTE.name
+          )
+        }.getOrDefault(PrivacyLockTimeout.ONE_MINUTE)
+      val privacyConfig =
+        PrivacyLockConfig(
+          enabled = prefs[Keys.PRIVACY_LOCK_ENABLED] ?: false,
+          authMode = privacyAuthMode,
+          lockTimeout = privacyTimeout,
+          hideInRecents = prefs[Keys.PRIVACY_HIDE_RECENTS] ?: true,
+          hasPasscode = !prefs[Keys.PRIVACY_PASSCODE_HASH].isNullOrBlank(),
+        )
+
       PodSettingsState(
         shellFinish = finish,
         wheelClickSound = prefs[Keys.WHEEL_CLICK_SOUND] ?: true,
@@ -149,6 +183,7 @@ class PodPreferencesRepository(private val context: Context) {
         homeMotto = prefs[Keys.HOME_MOTTO]?.takeIf { it.isNotBlank() } ?: PodSettingsState.DEFAULT_HOME_MOTTO,
         lifeConfig = lifeConfig,
         ledConfig = ledConfig,
+        privacyLock = privacyConfig,
       )
     }
 
@@ -313,8 +348,55 @@ class PodPreferencesRepository(private val context: Context) {
     }
   }
 
+  suspend fun savePrivacyLockConfig(
+    enabled: Boolean,
+    authMode: PrivacyAuthMode,
+    lockTimeout: PrivacyLockTimeout,
+    hideInRecents: Boolean,
+  ) {
+    context.podDataStore.edit {
+      it[Keys.PRIVACY_LOCK_ENABLED] = enabled
+      it[Keys.PRIVACY_AUTH_MODE] = authMode.name
+      it[Keys.PRIVACY_LOCK_TIMEOUT] = lockTimeout.name
+      it[Keys.PRIVACY_HIDE_RECENTS] = hideInRecents
+    }
+    // Mirror non-secret booleans synchronously so MainActivity can apply FLAG_SECURE & lock shield on frame 0
+    context.getSharedPreferences(PRIVACY_PREFS_NAME, Context.MODE_PRIVATE).edit()
+      .putBoolean("enabled", enabled)
+      .putBoolean("hide_in_recents", hideInRecents)
+      .apply()
+  }
+
+  suspend fun savePrivacyPasscode(pin: String) {
+    val hashed = PasscodeHasher.hashPin(pin)
+    context.podDataStore.edit {
+      it[Keys.PRIVACY_PASSCODE_HASH] = hashed
+    }
+  }
+
+  suspend fun clearPrivacyPasscode() {
+    context.podDataStore.edit {
+      it.remove(Keys.PRIVACY_PASSCODE_HASH)
+    }
+  }
+
+  suspend fun verifyPrivacyPasscode(pin: String): Boolean {
+    val prefs = context.podDataStore.data.first()
+    return PasscodeHasher.verifyPin(pin, prefs[Keys.PRIVACY_PASSCODE_HASH])
+  }
+
   companion object {
     const val WIDGET_PREFS_NAME = "life_progress_widget_prefs"
+    const val PRIVACY_PREFS_NAME = "marmot_privacy_lock_prefs"
+
+    fun isPrivacyLockEnabledSync(context: Context): Boolean =
+      context.getSharedPreferences(PRIVACY_PREFS_NAME, Context.MODE_PRIVATE)
+        .getBoolean("enabled", false)
+
+    fun isHideInRecentsSync(context: Context): Boolean {
+      val sp = context.getSharedPreferences(PRIVACY_PREFS_NAME, Context.MODE_PRIVATE)
+      return sp.getBoolean("enabled", false) && sp.getBoolean("hide_in_recents", true)
+    }
 
     fun loadWidgetLifeConfig(context: Context): LifeProgressConfig {
       val sp = context.getSharedPreferences(WIDGET_PREFS_NAME, Context.MODE_PRIVATE)

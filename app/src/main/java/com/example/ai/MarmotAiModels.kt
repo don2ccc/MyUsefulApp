@@ -74,6 +74,7 @@ object MarmotAiToolRegistry {
          - get_pantry_summary: 查询「家庭食库」冰箱/常温物资库存、临期与过期提醒及营养分布
          - lookup_food_info: 查询内置经典食材库的冷藏/冷冻/常温保鲜期、每100g营养成分与保存窍门
          - get_family_recipes_summary: 查询「家庭菜谱本」已保存的拿手菜，并自动对比当前冰箱食材齐全度
+         - get_lan_transfer_summary: 查询「口袋快传」局域网快传通道状态、本机局域网 IP、附近发现设备与传输记录
          可写入草稿工具清单（人工审核确认后才会真正入库！）：
          - draft_car_maintenance_log: 为「爱车养护」准备一笔保养/维修/花销记录草稿（如换机油、换轮胎、补胎、年检、保险等）
          - draft_car_odometer_update: 为「爱车养护」准备更新车辆当前里程草稿
@@ -122,6 +123,7 @@ object MarmotAiToolRegistry {
                     "CAR_CARE",
                     "MEDICATION_CARE",
                     "PANTRY_CARE",
+                    "LAN_TRANSFER",
                     "SOCIAL_PARTY",
                     "LIFE_PROGRESS",
                     "SETTINGS",
@@ -563,6 +565,14 @@ object MarmotAiToolRegistry {
             mapOf(
               "query" to propString("可选搜索菜名或食材关键词"),
             ),
+          required = emptyList(),
+        )
+      )
+      put(
+        decl(
+          name = "get_lan_transfer_summary",
+          description = "查询「口袋快传」零流量局域网快传通道是否开启、局域网地址、待发文件数、附近设备及最近传输记录",
+          props = emptyMap(),
           required = emptyList(),
         )
       )

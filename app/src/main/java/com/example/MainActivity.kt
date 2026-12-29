@@ -5,10 +5,11 @@ import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -36,6 +37,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
@@ -44,16 +46,19 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.PodPreferencesRepository
 import com.example.medication.MedicationReminderScheduler
 import com.example.ui.components.LcdBezelContainer
 import com.example.ui.components.MarmotAiFloatingButton
 import com.example.ui.components.MarmotAiGlassChatOverlay
 import com.example.ui.components.PodMainMenuScreen
 import com.example.ui.components.PodSettingsScreen
+import com.example.ui.components.PrivacyLockOverlay
 import com.example.ui.components.TactileFloatingNavBar
 import com.example.ui.screens.ArMeasureScreen
 import com.example.ui.screens.CarCareScreen
 import com.example.ui.screens.FullscreenLedMarqueeOverlay
+import com.example.ui.screens.LanTransferScreen
 import com.example.ui.screens.LifeProgressScreen
 import com.example.ui.screens.MagneticDetectorScreen
 import com.example.ui.screens.MedicationScreen
@@ -69,9 +74,12 @@ import com.example.viewmodel.PocketPodViewModel
 import com.example.viewmodel.PodScreen
 import com.example.widget.LifeProgressWidgetProvider
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    if (PodPreferencesRepository.isHideInRecentsSync(this)) {
+      window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
     enableEdgeToEdge()
     val vm = ViewModelProvider(this)[PocketPodViewModel::class.java]
     handleWidgetIntent(intent, vm)
@@ -111,6 +119,17 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
   val settings by viewModel.settings.collectAsStateWithLifecycle()
   val outdoorState by viewModel.outdoorState.collectAsStateWithLifecycle()
   val magnetState by viewModel.magnetState.collectAsStateWithLifecycle()
+  val isAppLocked by viewModel.isAppLocked.collectAsStateWithLifecycle()
+
+  val context = LocalContext.current
+  LaunchedEffect(settings.privacyLock.enabled, settings.privacyLock.hideInRecents) {
+    val window = (context as? FragmentActivity)?.window ?: return@LaunchedEffect
+    if (settings.privacyLock.enabled && settings.privacyLock.hideInRecents) {
+      window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    } else {
+      window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+  }
 
   val haptics = LocalHapticFeedback.current
   LaunchedEffect(uiState.hapticPulseCounter) {
@@ -124,6 +143,7 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
     val observer = LifecycleEventObserver { _, event ->
       when (event) {
         Lifecycle.Event.ON_START -> {
+          viewModel.onAppReturnedToForeground()
           if (uiState.currentScreen == PodScreen.OUTDOOR_LAB) {
             viewModel.outdoorManager.startSensors()
             if (viewModel.outdoorManager.checkPermission()) {
@@ -134,6 +154,7 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
           }
         }
         Lifecycle.Event.ON_STOP -> {
+          viewModel.onAppMovedToBackground()
           viewModel.outdoorManager.stopLocationUpdates()
           viewModel.outdoorManager.stopSensors()
           viewModel.stopMagnetDetection()
@@ -145,7 +166,7 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
   }
 
-  BackHandler(enabled = uiState.currentScreen != PodScreen.MAIN_MENU && !aiState.isOverlayOpen) {
+  BackHandler(enabled = uiState.currentScreen != PodScreen.MAIN_MENU && !aiState.isOverlayOpen && !isAppLocked) {
     viewModel.goToMainMenu()
   }
 
@@ -360,6 +381,20 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
                   onDeleteRecipe = viewModel::deleteFamilyRecipe,
                   onOpenAiVoice = viewModel::openAiWithOptionalPrompt,
                 )
+              PodScreen.LAN_TRANSFER ->
+                LanTransferScreen(
+                  state = uiState.lanTransfer,
+                  onSelectMode = viewModel::setLanTransferMode,
+                  onAddUris = viewModel::addLanShareUris,
+                  onRemoveFile = viewModel::removeLanShareFile,
+                  onClearFiles = viewModel::clearLanShareFiles,
+                  onToggleServer = viewModel::toggleLanServer,
+                  onRefreshNetwork = viewModel::refreshLanNetwork,
+                  onEnterScreen = viewModel::enterLanTransferScreen,
+                  onLeaveScreen = viewModel::leaveLanTransferScreen,
+                  onSendToPeer = viewModel::sendLanFilesToPeer,
+                  onClearTransfers = viewModel::clearLanTransfers,
+                )
               PodScreen.SOCIAL_PARTY ->
                 SocialPartyScreen(
                   state = uiState.socialParty,
@@ -393,6 +428,12 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
                   onSaveAiConfig = viewModel::saveAiConfig,
                   onClearAiKey = viewModel::clearAiApiKey,
                   onTestAiConnection = viewModel::testAiConnection,
+                  onSavePrivacyLockConfig = viewModel::savePrivacyLockConfig,
+                  onSavePrivacyPasscode = viewModel::savePrivacyPasscode,
+                  onClearPrivacyPasscode = viewModel::clearPrivacyPasscode,
+                  onVerifyPrivacyPasscode = viewModel::verifyPrivacyPasscode,
+                  onSetAuthPromptInFlight = viewModel::setAuthPromptInFlight,
+                  onLockNow = viewModel::lockAppNow,
                 )
             }
           }
@@ -473,6 +514,23 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
         onCancelDraft = viewModel::cancelAiDraft,
         onUpdateDraft = viewModel::updateAiDraftPayload,
       )
+
+      // Topmost Privacy Lock Shield (covers dock, FAB, AI overlay & all app screens)
+      AnimatedVisibility(
+        visible = isAppLocked,
+        enter = fadeIn(tween(120)),
+        exit = fadeOut(tween(180)),
+      ) {
+        PrivacyLockOverlay(
+          config = settings.privacyLock,
+          onUnlockSuccess = viewModel::unlockApp,
+          onVerifyPin = viewModel::verifyPrivacyPasscode,
+          onSetPromptInFlight = viewModel::setAuthPromptInFlight,
+          onMoveToBackground = {
+            (context as? FragmentActivity)?.moveTaskToBack(true)
+          },
+        )
+      }
     }
   }
 }
