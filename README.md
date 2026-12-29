@@ -3,13 +3,14 @@
 [中文](#中文) · [English](#english)
 
 > 一款纯绿色、无广告、无内购的 Android 多功能随身工具箱。
-> 一个 App，集齐**音乐助手（调音/节拍器）**、**户外助手（GNSS/指南针/航点簿）**、**锻炼助手（HIIT/提肛律动/专注）**、**AR 测距仪**、**磁场探测**、**爱车养护**、**社交场合（手持弹幕/聚会游戏）**以及**人生进度条（黑白极简桌面微件）**。
+> 一个 App，集齐**音乐助手（调音/节拍器）**、**户外助手（GNSS/指南针/航点簿）**、**锻炼助手（HIIT/提肛律动/专注）**、**AR 测距仪**、**磁场探测**、**爱车养护**、**健康助手（用药守护/爱心关爱）**、**家庭食库（库存/菜谱）**、**口袋快传（局域网直传）**、**社交场合（手持弹幕/聚会游戏）**、**人生进度条（桌面微件）**，并内置可选的 **土拨鼠特工 AI 与语音助手**。
 
 **核心特点 / Core Highlights**
 
 - 无广告、无弹窗、无会员付费与内购
-- 无强制登录，全部工具支持离线或本地运行，数据保留在本机
+- 无强制登录，核心工具支持离线或本地运行，数据保留在本机
 - 极简 Bento 卡片布局与可自定义的个人签名首页，搭配多种复古机身材质主题
+- 内置应用隐私锁、AI 密钥硬件级加密、局域网配对与安全文件传输机制
 - 支持 **Android 7.0（API 24）** 及以上设备（AR 测距功能支持 ARCore 兼容设备，非 AR 设备也可正常使用其余全部功能）
 
 ---
@@ -28,10 +29,10 @@
 
 ### 首页与机身个性化
 
-- **极简无干扰主页**：去掉了多余的底部导航栏与重复的时间/电量显示，设置按钮收纳于右上角；Bento 网格卡片直达 8 大工具模块。
+- **极简无干扰主页**：去掉了多余的底部导航栏与重复的时间/电量显示，设置按钮收纳于右上角；Bento 网格卡片直达各个工具模块。
 - **长按编辑个人标语**：主界面顶部的欢迎语/标语支持**长按**就地变为可编辑输入框，输入完成后点击页面任意其他位置即可自动保存。
-- **土拨鼠特工 AI 浮标助手**：右下角常驻可爱的土拨鼠特工入口，点击后整屏毛玻璃化并弹出可关闭的聊天浮窗；支持直接调起或操作内置工具（如点亮弹幕、摇骰子、控制节拍器、查询爱车保养与人生进度）。
-- **多款机身材质与安全密钥库**：支持在「机身设置」中切换**经典纯白**、**经典阳极银**、**暖沙钛金**与**深空黑铝制**外观，调节按键音效、震动与 `A4` 基准音高，并支持安全加密配置自己的 AI API Key（`Android Keystore AES-256-GCM` 硬件级加密，已排除系统云备份）。
+- **土拨鼠特工 AI 浮标助手**：右下角常驻可爱的土拨鼠特工入口，支持文字与系统语音识别输入，可直接打开或操作内置工具；涉及写入或配置变更时先生成草稿卡片，用户确认后才写入本地数据库或修改设置。
+- **多款机身材质与安全密钥库**：支持在「机身设置」中切换**经典纯白**、**经典阳极银**、**暖沙钛金**与**深空黑铝制**外观，调节按键音效、震动与 `A4` 基准音高，并可安全配置 Gemini 或 OpenAI 兼容接口的 API Key。
 
 ### 功能全览
 
@@ -93,12 +94,39 @@
 - **黑白极简美学卡片**：支持白底黑条与纯黑反色两套高对比极简主题，内置「人生百年方阵（1 格 = 1 年）」视图与可选的主菜单首页置顶开关。
 - **Android 手机桌面原生微件**：支持一键添加或从桌面微件库添加 `Marmot Kit · 人生进度条` 到手机桌面，并可自由切换在桌面显示「三合一 / 仅今日 / 仅今年 / 仅人生」。
 
+#### 09 · 健康助手（用药守护 & 爱心关爱）
+
+- **用药档案与提醒**：按家人或个人建立用药档案，设置药品剂量、服用时段、每周提醒日、库存余量与禁忌备注；到时通过系统通知提醒，并支持服用、跳过、补药与撤销打卡。
+- **依从率报表**：提供近 7 天 / 30 天按时服药率、已服 / 应服、连续达标、漏服与主动跳过统计，并按药品展示趋势与余量预警。
+- **爱心关爱事项**：为牙齿矫正、伤口观察、定期护理等事项设置提醒周期与关爱对象，完成后可拍照或从相册记录留档，并自动顺延下一次提醒。
+- **健康提示**：药品剂量、停药或调整方案仍需遵循医生或药师建议；本模块用于提醒与记录，不替代专业医疗判断。
+
+#### 10 · 家庭食库（冰箱库存 & 家庭菜谱）
+
+- **食材库存管理**：手动录入或语音/AI 辅助整理食材，记录分类、数量、保质期、营养标签与储存位置，并提供过期/临近过期提示和用量调整。
+- **家庭菜谱库**：记录菜名、分类、时长、份量、食材清单、步骤与图片；按冰箱已有食材匹配可做菜谱，支持收藏、做菜计数与菜谱分享信息。
+- **AI 食材助手**：可查询食材营养与保鲜参考、分析家庭库存缺口，或根据现有食材推荐搭配。
+
+#### 11 · 口袋快传（局域网直传）
+
+- **同 Wi-Fi / 手机热点直传**：支持照片、视频与任意文件在附近 Marmot Kit 设备间快速传输，或启动局域网网页端提供扫码下载与上传。
+- **配对与传输保护**：使用随机会话令牌与 6 位配对码校验，发现服务不广播令牌或配对码；限定私有 RFC-1918 局域网地址，并对文件名、请求头、上传总量与传输大小设置安全限制。
+- **大文件流式传输**：不在内存中整包缓存大文件，支持传输进度、速度、完成记录与失败提示。
+
+#### 12 · 软件更新与隐私安全
+
+- **Release 更新检查**：自动或手动查询本项目 GitHub Releases，校验发布版本、跳过当前版本提醒，并可在设置中自定义公开仓库地址。
+- **应用隐私锁**：支持系统指纹/面容/锁屏密码或 4–6 位独立数字密码，可配置立即、1 分钟或 5 分钟后上锁，并可隐藏最近任务预览。
+- **独立密码保护**：采用随机 16 字节盐、PBKDF2、常量时间比较和按设备能力选择的 SHA-256/SHA-1 派生算法。
+- **AI 密钥加密**：Gemini 与 OpenAI 兼容 API 配置保存在本机，密钥通过 Android Keystore 生成的 AES-256-GCM 密钥加密；密钥存储排除 Android 云备份与设备迁移，界面仅展示脱敏值。
+
 ### 纯绿色承诺
 
 - 无广告 SDK、无开屏广告与推广弹窗
 - 无会员订阅、无内购项目
-- 无强制账号注册，核心数据（设置、训练计划、航点簿、爱车档案与维保记录）全部保存在本机
-- 麦克风（调音）、定位（户外助手）、相机（AR 测距）均在进入对应功能时按需申请，可随时在系统设置中撤销
+- 无强制账号注册，核心数据（设置、训练计划、航点簿、爱车档案、用药健康记录、食库菜谱与传输记录）均保存在本机
+- 麦克风（调音/语音助手）、定位（户外助手）、相机（AR/关爱打卡）、通知（用药提醒）均在进入对应功能时按需申请，可随时在系统设置中撤销
+- 可选应用隐私锁保护敏感页面；独立密码与 AI 密钥使用本地安全存储，不上传到项目服务器
 
 ### 从源码构建
 
@@ -150,8 +178,8 @@ For a ready-to-use version without building from source:
 
 - **Decluttered Bento Home**: Streamlined navigation with no redundant bottom bar or simulated status-bar clock/battery; device settings live cleanly in the top-right header.
 - **Long-Press Editable Home Motto**: Long-press the greeting card on the home screen to edit it inline, then tap anywhere else to save automatically across sessions.
-- **Marmot Agent AI Overlay**: A floating Marmot mascot in the bottom-right corner blurs the backdrop with frosted glass and opens a dismissible AI chat window capable of calling Marmot Kit tools directly (LED marquee, dice roller, metronome, timers, life progress, and car care insights).
-- **Chassis Finishes & Encrypted AI Key Vault**: Switch between White, Silver, Titanium Sand, and Graphite themes, customize haptics/`A4` pitch, and securely store your own Gemini or HTTPS OpenAI-compatible API key encrypted locally via `Android Keystore AES-256-GCM` (excluded from cloud backups).
+- **Marmot Agent AI Overlay**: A floating Marmot mascot supports typed or Android speech-recognition input, opens Marmot Kit tools, and inspects local app data. Any write or settings change is proposed as a draft and only applied after the user confirms it.
+- **Chassis Finishes & Encrypted AI Key Vault**: Switch between White, Silver, Titanium Sand, and Graphite themes, customize haptics/`A4` pitch, and securely store your own Gemini or HTTPS OpenAI-compatible API key locally via `Android Keystore AES-256-GCM` (excluded from cloud backups and device transfer).
 
 ### Features
 
@@ -208,11 +236,38 @@ A unified 4-tab layout with centered progress rings:
 - **100% Local Calculation**: Set your birth date and expected lifespan to track live percentages for **Today**, **This Year** (leap-year aware), and **Life**, plus days/weeks lived and a collapsible year-by-year **Memento Grid**.
 - **Monochrome Home Screen Widget**: Switch between light-on-white and white-on-black minimalist bars, optionally pin the bar inside Marmot Kit's home screen, or pin the native **Marmot Kit Life Progress** AppWidget directly onto your Android launcher.
 
+#### 09 · Health Care (Medication & Family Care)
+
+- **Medication Profiles & Reminders**: Create profiles for yourself or family members, set dosages, meal timing, weekdays, reminder times, stock counts, allergies, and notes. System notifications support taken/skipped/restock actions and undo.
+- **Adherence Reports**: Review 7-day / 30-day adherence, taken vs. expected doses, streaks, missed doses, skipped doses, stock projections, and per-medication trends.
+- **Love Care Check-ins**: Schedule recurring care tasks such as orthodontic adjustments or wound checks, then add a photo or gallery record and notes for each completed check-in.
+- **Health Disclaimer**: Dosage and treatment decisions require a doctor or pharmacist. This module provides reminders and records, not medical diagnosis or treatment.
+
+#### 10 · Pantry & Family Recipes
+
+- **Pantry Inventory**: Manually enter or use voice/AI-assisted entry to track ingredients, categories, quantities, expiry dates, storage locations, and nutrition tags, with expiry and low-stock cues.
+- **Family Recipe Library**: Store recipes, ingredients, steps, cooking time, servings, and photos; match recipes against pantry inventory, save favorites, and count completed cooks.
+- **AI Pantry Support**: Check ingredient information, analyze missing items, or recommend meals based on the current inventory.
+
+#### 11 · Pocket LAN Transfer
+
+- **Same Wi-Fi / Hotspot Transfer**: Send photos, videos, and arbitrary files directly to nearby Marmot Kit devices or launch a local web page for browser-based QR download/upload.
+- **Pairing & Transfer Safety**: Session discovery uses random ephemeral tokens and a 6-digit pairing code, private RFC-1918 LAN address validation, constant-time credential checks, strict filename sanitization, and bounded request/upload limits.
+- **Streaming Large-File Support**: Transfer files without buffering the whole payload in memory, with live progress, speed, transfer history, and failure states.
+
+#### 12 · Release Updates & Privacy
+
+- **GitHub Release Checker**: Check this repository's public GitHub Releases automatically or manually, validate stable release tags, and let users skip a version or configure the repository slug.
+- **App Privacy Lock**: Protect the app with system fingerprint/face/device credentials or a 4–6 digit app passcode. Choose immediate, 1-minute, or 5-minute locking and optional recent-task preview hiding.
+- **Passcode Hardening**: The independent passcode uses random 16-byte salts, PBKDF2, constant-time comparison, and SHA-256 on API 26+ (SHA-1 fallback on API 24–25).
+- **Encrypted AI Credentials**: Gemini and OpenAI-compatible configuration stays on-device; API keys are encrypted with an Android Keystore AES-256-GCM key and excluded from cloud backup and device transfer.
+
 ### Privacy & Green-Software Promise
 
 - No ads, ad SDKs, pop-ups, subscriptions, or in-app purchases
-- No forced accounts — settings, workout logs, waypoints, and car maintenance records stay on your device
-- Microphone, location, and camera permissions are requested only when using the corresponding feature
+- No forced accounts — settings, workout logs, waypoints, car care, health records, pantry data, and transfer history stay on your device
+- Microphone, location, camera, and notification permissions are requested only for corresponding features
+- Optional privacy lock protects sensitive screens; independent passcodes and AI credentials use local hardened storage rather than project-hosted servers
 
 ### Build from Source
 
