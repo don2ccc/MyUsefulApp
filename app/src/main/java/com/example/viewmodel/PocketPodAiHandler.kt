@@ -82,6 +82,7 @@ object PocketPodAiHandler {
         "draft_pantry_consume" -> handleDraftPantryConsume(vm, args)
         "draft_family_recipe" -> handleDraftFamilyRecipe(args)
         "get_lan_transfer_summary" -> handleLanTransferSummary(vm)
+        "check_app_update" -> handleCheckAppUpdate(vm)
         else ->
           ToolExecutionResult(
             jsonPayload = JSONObject().put("error", "未知工具名称：$toolName"),
@@ -1597,6 +1598,45 @@ object PocketPodAiHandler {
           toolName = "get_lan_transfer_summary",
           summaryLabel = if (lt.isServerRunning) "快传通道已开启" else "快传待机中",
           targetScreen = PodScreen.LAN_TRANSFER,
+        ),
+    )
+  }
+
+  private suspend fun handleCheckAppUpdate(vm: PocketPodViewModel): ToolExecutionResult {
+    val state = vm.checkForAppUpdateForAi()
+    val payload = JSONObject().put("current_version", state.currentVersionName)
+    val badgeText: String
+    when (val st = state.status) {
+      is com.example.update.UpdateCheckStatus.Available -> {
+        payload
+          .put("has_update", true)
+          .put("latest_version", st.release.normalizedVersion)
+          .put("release_title", st.release.title)
+          .put("published_at", st.release.publishedAt)
+          .put("has_apk_asset", !st.release.apkDownloadUrl.isNullOrBlank())
+          .put("note", "检测到新版本，可引导用户前往「机身设置 → 版本与更新提醒」打开官方 GitHub 发布页下载。")
+        badgeText = "发现新版本 ${st.release.normalizedVersion}"
+      }
+      is com.example.update.UpdateCheckStatus.UpToDate -> {
+        payload.put("has_update", false).put("note", "当前已是最新版本。")
+        badgeText = "已是最新版本"
+      }
+      is com.example.update.UpdateCheckStatus.Error -> {
+        payload.put("has_update", false).put("error", st.message)
+        badgeText = "检查更新失败"
+      }
+      else -> {
+        payload.put("has_update", false)
+        badgeText = "检查更新完成"
+      }
+    }
+    return ToolExecutionResult(
+      jsonPayload = payload,
+      badge =
+        AiToolActionBadge(
+          toolName = "check_app_update",
+          summaryLabel = badgeText,
+          targetScreen = PodScreen.SETTINGS,
         ),
     )
   }

@@ -1,0 +1,130 @@
+name: Build & Publish Android Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Release tag (e.g. v1.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Resolve release tag and version
+        id: meta
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag_name }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          CLEAN_VER="${TAG#v}"
+          CLEAN_VER="${CLEAN_VER#V}"
+          # Compute monotonically increasing versionCode from X.Y.Z or fallback to run_number
+          if [[ "$CLEAN_VER" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            MAJOR="${BASH_REMATCH[1]}"
+            MINOR="${BASH_REMATCH[2]}"
+            PATCH="${BASH_REMATCH[3]}"
+            VER_CODE=$(( MAJOR * 10000 + MINOR * 100 + PATCH ))
+          elif [[ "$CLEAN_VER" =~ ^([0-9]+)\.([0-9]+)$ ]]; then
+            MAJOR="${BASH_REMATCH[1]}"
+            MINOR="${BASH_REMATCH[2]}"
+            VER_CODE=$(( MAJOR * 10000 + MINOR * 100 ))
+          else
+            VER_CODE="${{ github.run_number }}"
+          fi
+          if [ "$VER_CODE" -lt 1 ]; then
+            VER_CODE=1
+          fi
+          if ! [[ "$CLEAN_VER" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]]; then
+            echo "Invalid version tag format: $TAG (expected e.g. v1.1.0)"
+            exit 1
+          fi
+          if ! [[ "$TAG" =~ ^v?[0-9]+(\.[0-9]+){1,3}$ ]]; then
+            echo "Invalid tag characters: $TAG"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version_name=$CLEAN_VER" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VER_CODE" >> "$GITHUB_OUTPUT"
+          echo "Resolved tag=$TAG, versionName=$CLEAN_VER, versionCode=$VER_CODE"
+
+      - name: Inject tag version into build config (CI workspace only)
+        shell: bash
+        env:
+          VER_CODE: ${{ steps.meta.outputs.version_code }}
+          VER_NAME: ${{ steps.meta.outputs.version_name }}
+        run: |
+          sed -i -E "s/versionCode = [0-9]+/versionCode = ${VER_CODE}/" app/build.gradle.kts
+          sed -i -E "s/versionName = \"[^\"]*\"/versionName = \"${VER_NAME}\"/" app/build.gradle.kts
+
+      - name: Restore optional signing keystore from Secrets
+        id: keystore
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > my-upload-key.jks
+            echo "mode=release" >> "$GITHUB_OUTPUT"
+            echo "Using release upload keystore from GitHub Secrets."
+          else
+            if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+              echo "$DEBUG_KEYSTORE_BASE64" | base64 --decode > debug.keystore
+            elif [ -f debug.keystore.base64 ]; then
+              base64 --decode debug.keystore.base64 > debug.keystore
+            fi
+            echo "mode=debug" >> "$GITHUB_OUTPUT"
+            echo "Release keystore secrets not set; building debug APK with project keystore."
+          fi
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build APK
+        shell: bash
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ "${{ steps.keystore.outputs.mode }}" = "release" ]; then
+            ./gradlew :app:assembleRelease --no-daemon
+            APK_SRC="app/build/outputs/apk/release/app-release.apk"
+          else
+            ./gradlew :app:assembleDebug --no-daemon
+            APK_SRC="app/build/outputs/apk/debug/app-debug.apk"
+          fi
+          APK_OUT="MarmotKit-${{ steps.meta.outputs.tag }}.apk"
+          cp "$APK_SRC" "$APK_OUT"
+          echo "apk_path=$APK_OUT" >> "$GITHUB_ENV"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Marmot Kit ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          files: ${{ env.apk_path }}

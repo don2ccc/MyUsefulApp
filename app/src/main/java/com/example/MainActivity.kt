@@ -212,6 +212,7 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
           isMetronomeActive = uiState.metronome.isPlaying,
           isTimerActive = uiState.workout.isRunning || uiState.focus.isRunning || uiState.health.isRunning,
           isGpsLocked = outdoorState.hasLocationFix,
+          hasUpdateBadge = uiState.appUpdate.hasUpdateBadge,
           modifier = Modifier.fillMaxSize(),
         ) {
           AnimatedContent(
@@ -434,6 +435,12 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
                   onVerifyPrivacyPasscode = viewModel::verifyPrivacyPasscode,
                   onSetAuthPromptInFlight = viewModel::setAuthPromptInFlight,
                   onLockNow = viewModel::lockAppNow,
+                  appUpdateState = uiState.appUpdate,
+                  onCheckUpdateNow = viewModel::checkForAppUpdateNow,
+                  onSetUpdateAutoCheck = viewModel::setAppUpdateAutoCheck,
+                  onSaveUpdateRepoSlug = viewModel::saveAppUpdateRepoSlug,
+                  onClearSkippedUpdateTag = viewModel::clearSkippedAppUpdateVersion,
+                  onShowUpdateAvailableDialog = viewModel::showAppUpdateDialog,
                 )
             }
           }
@@ -514,6 +521,17 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
         onCancelDraft = viewModel::cancelAiDraft,
         onUpdateDraft = viewModel::updateAiDraftPayload,
       )
+
+      // GitHub Release Update Reminder Dialog (hidden while privacy lock is active)
+      val availableRelease = uiState.appUpdate.availableRelease
+      if (uiState.appUpdate.showUpdateDialog && availableRelease != null && !isAppLocked) {
+        com.example.ui.components.AppUpdateAvailableDialog(
+          currentVersionName = uiState.appUpdate.currentVersionName,
+          release = availableRelease,
+          onDismiss = viewModel::dismissAppUpdateDialog,
+          onSkipVersion = viewModel::skipAppUpdateVersion,
+        )
+      }
 
       // Topmost Privacy Lock Shield (covers dock, FAB, AI overlay & all app screens)
       AnimatedVisibility(

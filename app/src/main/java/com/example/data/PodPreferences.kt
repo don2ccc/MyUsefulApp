@@ -17,6 +17,8 @@ import com.example.social.LedMarqueeConfig
 import com.example.social.LedSizeTier
 import com.example.social.LedSpeedTier
 import com.example.ui.theme.ShellFinish
+import com.example.update.AppUpdatePrefsConfig
+import com.example.update.AppUpdateUtils
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -47,6 +49,7 @@ data class PodSettingsState(
   val lifeConfig: LifeProgressConfig = LifeProgressConfig(),
   val ledConfig: LedMarqueeConfig = LedMarqueeConfig(),
   val privacyLock: PrivacyLockConfig = PrivacyLockConfig(),
+  val appUpdate: AppUpdatePrefsConfig = AppUpdatePrefsConfig(),
 ) {
   companion object {
     const val DEFAULT_HOME_MOTTO = "保持好奇，随时出发"
@@ -93,6 +96,12 @@ class PodPreferencesRepository(private val context: Context) {
     val PRIVACY_LOCK_TIMEOUT = stringPreferencesKey("privacy_lock_timeout")
     val PRIVACY_HIDE_RECENTS = booleanPreferencesKey("privacy_hide_recents")
     val PRIVACY_PASSCODE_HASH = stringPreferencesKey("privacy_passcode_hash")
+
+    // GitHub Release Update Checker keys
+    val UPDATE_AUTO_CHECK = booleanPreferencesKey("update_auto_check")
+    val UPDATE_REPO_SLUG = stringPreferencesKey("update_repo_slug")
+    val UPDATE_SKIPPED_TAG = stringPreferencesKey("update_skipped_tag")
+    val UPDATE_LAST_CHECK_MS = androidx.datastore.preferences.core.longPreferencesKey("update_last_check_ms")
   }
 
   val settingsFlow: Flow<PodSettingsState> =
@@ -171,6 +180,15 @@ class PodPreferencesRepository(private val context: Context) {
           hasPasscode = !prefs[Keys.PRIVACY_PASSCODE_HASH].isNullOrBlank(),
         )
 
+      val updateConfig =
+        AppUpdatePrefsConfig(
+          autoCheckEnabled = prefs[Keys.UPDATE_AUTO_CHECK] ?: true,
+          repoSlug = AppUpdateUtils.normalizeRepoSlug(prefs[Keys.UPDATE_REPO_SLUG] ?: "")
+            ?: AppUpdateUtils.DEFAULT_REPO_SLUG,
+          skippedTag = prefs[Keys.UPDATE_SKIPPED_TAG] ?: "",
+          lastCheckEpochMs = prefs[Keys.UPDATE_LAST_CHECK_MS] ?: 0L,
+        )
+
       PodSettingsState(
         shellFinish = finish,
         wheelClickSound = prefs[Keys.WHEEL_CLICK_SOUND] ?: true,
@@ -184,6 +202,7 @@ class PodPreferencesRepository(private val context: Context) {
         lifeConfig = lifeConfig,
         ledConfig = ledConfig,
         privacyLock = privacyConfig,
+        appUpdate = updateConfig,
       )
     }
 
@@ -383,6 +402,38 @@ class PodPreferencesRepository(private val context: Context) {
   suspend fun verifyPrivacyPasscode(pin: String): Boolean {
     val prefs = context.podDataStore.data.first()
     return PasscodeHasher.verifyPin(pin, prefs[Keys.PRIVACY_PASSCODE_HASH])
+  }
+
+  suspend fun setUpdateAutoCheckEnabled(enabled: Boolean) {
+    context.podDataStore.edit { it[Keys.UPDATE_AUTO_CHECK] = enabled }
+  }
+
+  suspend fun setUpdateRepoSlug(repoSlug: String) {
+    val clean = AppUpdateUtils.normalizeRepoSlug(repoSlug) ?: AppUpdateUtils.DEFAULT_REPO_SLUG
+    context.podDataStore.edit {
+      it[Keys.UPDATE_REPO_SLUG] = clean
+      it[Keys.UPDATE_SKIPPED_TAG] = ""
+      it[Keys.UPDATE_LAST_CHECK_MS] = 0L
+    }
+  }
+
+  suspend fun setSkippedUpdateTag(tag: String) {
+    context.podDataStore.edit { it[Keys.UPDATE_SKIPPED_TAG] = tag.trim() }
+  }
+
+  suspend fun setLastUpdateCheckEpochMs(epochMs: Long) {
+    context.podDataStore.edit { it[Keys.UPDATE_LAST_CHECK_MS] = epochMs }
+  }
+
+  suspend fun readAppUpdateConfig(): AppUpdatePrefsConfig {
+    val prefs = context.podDataStore.data.first()
+    return AppUpdatePrefsConfig(
+      autoCheckEnabled = prefs[Keys.UPDATE_AUTO_CHECK] ?: true,
+      repoSlug = AppUpdateUtils.normalizeRepoSlug(prefs[Keys.UPDATE_REPO_SLUG] ?: "")
+        ?: AppUpdateUtils.DEFAULT_REPO_SLUG,
+      skippedTag = prefs[Keys.UPDATE_SKIPPED_TAG] ?: "",
+      lastCheckEpochMs = prefs[Keys.UPDATE_LAST_CHECK_MS] ?: 0L,
+    )
   }
 
   companion object {

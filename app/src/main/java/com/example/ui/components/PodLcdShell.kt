@@ -108,6 +108,7 @@ import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.LocalPodPalette
 import com.example.ui.theme.ShellFinish
 import com.example.ui.theme.TabularSmallStyle
+import com.example.update.AppUpdateUiState
 import com.example.viewmodel.HealthBranch
 import com.example.viewmodel.HomeViewMode
 import com.example.viewmodel.OutdoorPage
@@ -127,6 +128,7 @@ fun LcdBezelContainer(
   isMetronomeActive: Boolean,
   isTimerActive: Boolean,
   isGpsLocked: Boolean,
+  hasUpdateBadge: Boolean = false,
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
@@ -208,6 +210,16 @@ fun LcdBezelContainer(
                   modifier = Modifier.size(18.dp),
                 )
               }
+            }
+            if (hasUpdateBadge) {
+              Box(
+                modifier =
+                  Modifier.align(Alignment.TopEnd)
+                    .padding(top = 5.dp, end = 5.dp)
+                    .size(9.dp)
+                    .clip(CircleShape)
+                    .background(palette.accentDanger),
+              )
             }
           }
         } else {
@@ -741,12 +753,23 @@ fun PodMainMenuScreen(
             onClick = { onOpenScreen(PodScreen.SETTINGS) },
             modifier = Modifier.testTag("lcd_settings_button"),
           ) {
-            Icon(
-              imageVector = Icons.Rounded.Settings,
-              contentDescription = "机身设置",
-              tint = palette.lcdTextSecondary,
-              modifier = Modifier.size(21.dp),
-            )
+            Box {
+              Icon(
+                imageVector = Icons.Rounded.Settings,
+                contentDescription = "机身设置",
+                tint = palette.lcdTextSecondary,
+                modifier = Modifier.size(21.dp),
+              )
+              if (uiState.appUpdate.hasUpdateBadge) {
+                Box(
+                  modifier =
+                    Modifier.align(Alignment.TopEnd)
+                      .size(8.dp)
+                      .clip(CircleShape)
+                      .background(palette.accentDanger),
+                )
+              }
+            }
           }
         }
       }
@@ -967,10 +990,17 @@ fun PodSettingsScreen(
   onVerifyPrivacyPasscode: suspend (String) -> Boolean = { false },
   onSetAuthPromptInFlight: (Boolean) -> Unit = {},
   onLockNow: () -> Unit = {},
+  appUpdateState: AppUpdateUiState = AppUpdateUiState(),
+  onCheckUpdateNow: () -> Unit = {},
+  onSetUpdateAutoCheck: (Boolean) -> Unit = {},
+  onSaveUpdateRepoSlug: (String) -> Unit = {},
+  onClearSkippedUpdateTag: () -> Unit = {},
+  onShowUpdateAvailableDialog: () -> Unit = {},
 ) {
   val palette = LocalPodPalette.current
   var showAiConfigDialog by remember { mutableStateOf(false) }
   var showPrivacyDialog by remember { mutableStateOf(false) }
+  var showUpdateDialog by remember { mutableStateOf(false) }
 
   Column(
     modifier =
@@ -1093,6 +1123,16 @@ fun PodSettingsScreen(
         showPrivacyDialog = true
       },
     )
+
+    AppUpdateEntryRow(
+      selected = selectedIndex == 6,
+      config = settings.appUpdate,
+      updateState = appUpdateState,
+      onClick = {
+        onSelectIndex(6)
+        showUpdateDialog = true
+      },
+    )
   }
 
   if (showAiConfigDialog) {
@@ -1115,6 +1155,19 @@ fun PodSettingsScreen(
       onVerifyPin = onVerifyPrivacyPasscode,
       onSetPromptInFlight = onSetAuthPromptInFlight,
       onLockNow = onLockNow,
+    )
+  }
+
+  if (showUpdateDialog) {
+    AppUpdateSettingsDialog(
+      config = settings.appUpdate,
+      updateState = appUpdateState,
+      onDismiss = { showUpdateDialog = false },
+      onCheckNow = onCheckUpdateNow,
+      onSetAutoCheck = onSetUpdateAutoCheck,
+      onSaveRepoSlug = onSaveUpdateRepoSlug,
+      onClearSkippedTag = onClearSkippedUpdateTag,
+      onShowAvailableDialog = onShowUpdateAvailableDialog,
     )
   }
 }

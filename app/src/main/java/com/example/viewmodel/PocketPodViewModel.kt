@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.ai.AiChatMessage
 import com.example.ai.AiChatRole
 import com.example.ai.AiChatUiState
@@ -71,6 +72,10 @@ import com.example.transfer.TransferLogItem
 import com.example.transfer.TransferStatus
 import com.example.transfer.resolveShareableFile
 import com.example.ui.theme.ShellFinish
+import com.example.update.AppUpdateChecker
+import com.example.update.AppUpdateUiState
+import com.example.update.AppUpdateUtils
+import com.example.update.UpdateCheckStatus
 import com.example.widget.LifeProgressWidgetProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -322,6 +327,11 @@ data class PodMainUiState(
   val pantry: PantryUiState = PantryUiState(),
   val lanTransfer: LanTransferUiState = LanTransferUiState(),
   val socialParty: SocialPartyUiState = SocialPartyUiState(),
+  val appUpdate: AppUpdateUiState =
+    AppUpdateUiState(
+      currentVersionName = BuildConfig.VERSION_NAME,
+      currentVersionCode = BuildConfig.VERSION_CODE.toLong(),
+    ),
   val hapticPulseCounter: Long = 0L,
 )
 
@@ -332,6 +342,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
   private val pantryRepo = PantryRepository(PantryDatabase.getInstance(application).pantryDao())
   private val aiKeyVault = SecureAiKeyVault(application)
   private val aiClient = MarmotAiClient()
+  private val updateChecker = AppUpdateChecker()
   private val audioEngine = PodAudioEngine()
   private val pitchDetector = PitchDetector()
   val outdoorManager = OutdoorTelemetryManager(application)
@@ -498,6 +509,10 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
       }
     }
     outdoorManager.checkPermission()
+    viewModelScope.launch {
+      delay(1800L)
+      maybeAutoCheckForAppUpdate()
+    }
   }
 
   private fun triggerFeedback() {
@@ -3272,6 +3287,153 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
     }
   }
 
+  // --- GitHub Releases Update Notifier ---
+
+  private var appUpdateCheckJob: Job? = null
+
+  private suspend fun maybeAutoCheckForAppUpdate() {
+    val cfg = prefsRepo.readAppUpdateConfig()
+    if (!cfg.autoCheckEnabled) return
+    val now = System.currentTimeMillis()
+    if (cfg.lastCheckEpochMs > 0L && now - cfg.lastCheckEpochMs < AppUpdateUtils.AUTO_CHECK_COOLDOWN_MS) {
+      return
+    }
+    runAppUpdateCheck(manual = false)
+  }
+
+  fun checkForAppUpdateNow() {
+    runAppUpdateCheck(manual = true)
+  }
+
+  suspend fun checkForAppUpdateForAi(): AppUpdateUiState {
+    val cfg = prefsRepo.readAppUpdateConfig()
+    _uiState.update { ui -> ui.copy(appUpdate = ui.appUpdate.copy(status = UpdateCheckStatus.Checking)) }
+    val outcome = updateChecker.fetchLatestRelease(cfg.repoSlug)
+    val now = System.currentTimeMillis()
+    prefsRepo.setLastUpdateCheckEpochMs(now)
+    applyUpdateFetchOutcome(outcome = outcome, nowMs = now, skippedTag = cfg.skippedTag, showDialogIfNew = false)
+    return _uiState.value.appUpdate
+  }
+
+  private fun runAppUpdateCheck(manual: Boolean) {
+    if (appUpdateCheckJob?.isActive == true) return
+    appUpdateCheckJob =
+      viewModelScope.launch {
+        val cfg = prefsRepo.readAppUpdateConfig()
+        _uiState.update { ui ->
+          ui.copy(appUpdate = ui.appUpdate.copy(status = UpdateCheckStatus.Checking))
+        }
+        val outcome = updateChecker.fetchLatestRelease(cfg.repoSlug)
+        val now = System.currentTimeMillis()
+        if (manual || outcome !is AppUpdateChecker.FetchOutcome.Failure) {
+          prefsRepo.setLastUpdateCheckEpochMs(now)
+        }
+        applyUpdateFetchOutcome(
+          outcome = outcome,
+          nowMs = now,
+          skippedTag = if (manual) "" else cfg.skippedTag,
+          showDialogIfNew = true,
+          silentOnError = !manual,
+        )
+      }
+  }
+
+  private fun applyUpdateFetchOutcome(
+    outcome: AppUpdateChecker.FetchOutcome,
+    nowMs: Long,
+    skippedTag: String,
+    showDialogIfNew: Boolean,
+    silentOnError: Boolean = false,
+  ) {
+    val currentVer = BuildConfig.VERSION_NAME
+    _uiState.update { ui ->
+      val prev = ui.appUpdate
+      val next =
+        when (outcome) {
+          is AppUpdateChecker.FetchOutcome.Success -> {
+            val rel = outcome.release
+            if (AppUpdateUtils.isNewerVersion(rel.tagName, currentVer)) {
+              val isSkipped = skippedTag.isNotBlank() && skippedTag == rel.tagName
+              prev.copy(
+                status = UpdateCheckStatus.Available(rel),
+                availableRelease = rel,
+                showUpdateDialog = showDialogIfNew && !isSkipped,
+                lastCheckEpochMs = nowMs,
+              )
+            } else {
+              prev.copy(
+                status = UpdateCheckStatus.UpToDate(currentVer),
+                availableRelease = null,
+                showUpdateDialog = false,
+                lastCheckEpochMs = nowMs,
+              )
+            }
+          }
+          AppUpdateChecker.FetchOutcome.NoPublishedRelease ->
+            prev.copy(
+              status = UpdateCheckStatus.UpToDate(currentVer),
+              availableRelease = null,
+              showUpdateDialog = false,
+              lastCheckEpochMs = nowMs,
+            )
+          is AppUpdateChecker.FetchOutcome.Failure ->
+            if (silentOnError) {
+              prev.copy(status = UpdateCheckStatus.Idle)
+            } else {
+              prev.copy(
+                status = UpdateCheckStatus.Error(outcome.userMessage),
+                lastCheckEpochMs = nowMs,
+              )
+            }
+        }
+      ui.copy(appUpdate = next)
+    }
+  }
+
+  fun dismissAppUpdateDialog() {
+    _uiState.update { ui ->
+      ui.copy(appUpdate = ui.appUpdate.copy(showUpdateDialog = false))
+    }
+  }
+
+  fun showAppUpdateDialog() {
+    _uiState.update { ui ->
+      if (ui.appUpdate.availableRelease != null) {
+        ui.copy(appUpdate = ui.appUpdate.copy(showUpdateDialog = true))
+      } else {
+        ui
+      }
+    }
+  }
+
+  fun skipAppUpdateVersion(tagName: String) {
+    viewModelScope.launch {
+      prefsRepo.setSkippedUpdateTag(tagName)
+      _uiState.update { ui ->
+        ui.copy(appUpdate = ui.appUpdate.copy(showUpdateDialog = false))
+      }
+    }
+  }
+
+  fun clearSkippedAppUpdateVersion() {
+    viewModelScope.launch {
+      prefsRepo.setSkippedUpdateTag("")
+    }
+  }
+
+  fun setAppUpdateAutoCheck(enabled: Boolean) {
+    viewModelScope.launch {
+      prefsRepo.setUpdateAutoCheckEnabled(enabled)
+    }
+  }
+
+  fun saveAppUpdateRepoSlug(repoSlug: String) {
+    viewModelScope.launch {
+      prefsRepo.setUpdateRepoSlug(repoSlug)
+      runAppUpdateCheck(manual = true)
+    }
+  }
+
   override fun onCleared() {
     super.onCleared()
     micJob?.cancel()
@@ -3282,6 +3444,7 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
     magnetFeedbackJob?.cancel()
     diceRollJob?.cancel()
     aiSendJob?.cancel()
+    appUpdateCheckJob?.cancel()
     lanBeacon?.stop()
     lanServer?.stop()
     outdoorManager.stopLocationUpdates()
