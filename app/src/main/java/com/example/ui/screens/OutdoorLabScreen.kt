@@ -106,53 +106,6 @@ fun OutdoorLabScreen(
     }
 
   Column(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 6.dp)) {
-    // Recessed sub-page switcher matching Stitch mockup (48dp touch height)
-    RecessedInstrumentWell(
-      cornerRadius = 999.dp,
-      modifier = Modifier.fillMaxWidth().height(48.dp),
-    ) {
-      Row(
-        modifier = Modifier.fillMaxSize().padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-      ) {
-        OutdoorPage.entries.forEach { p ->
-          val selected = p == page
-          Box(
-            modifier =
-              Modifier.weight(1f)
-                .fillMaxSize()
-                .clip(RoundedCornerShape(999.dp))
-                .background(if (selected) palette.lipNeutral else Color.Transparent)
-                .padding(bottom = if (selected) 2.dp else 0.dp)
-                .clickable { onSelectPage(p) }
-                .testTag("outdoor_tab_${p.name.lowercase()}"),
-            contentAlignment = Alignment.Center,
-          ) {
-            Box(
-              modifier =
-                Modifier.fillMaxSize()
-                  .clip(RoundedCornerShape(999.dp))
-                  .background(if (selected) palette.accentPrimary else Color.Transparent),
-              contentAlignment = Alignment.Center,
-            ) {
-              Text(
-                text = p.label,
-                style = MaterialTheme.typography.titleMedium.copy(
-                  fontSize = 11.5.sp,
-                  fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                ),
-                color = if (selected) Color.White else palette.lcdTextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-            }
-          }
-        }
-      }
-    }
-
-    Spacer(modifier = Modifier.height(8.dp))
-
     if (!telemetry.hasLocationPermission && page == OutdoorPage.TELEMETRY) {
       Surface(
         color = palette.lcdSurface,

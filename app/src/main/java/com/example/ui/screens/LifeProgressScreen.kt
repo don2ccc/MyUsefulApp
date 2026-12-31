@@ -698,21 +698,21 @@ private fun LifeYearsMatrix(
 ) {
   val palette = LocalPodPalette.current
   val rows = (totalYears + 9) / 10
-  // High-contrast Stitch color swatches for lived decades/years
+  // Refined calm color swatches matching the unified minimalist palette
   val swatchPalette =
-    remember {
+    remember(palette) {
       listOf(
-        Color(0xFF0037B0), // Electric Cobalt
-        Color(0xFF006A63), // Deep Teal
-        Color(0xFF1D4ED8), // Cobalt Container
-        Color(0xFFC4F135), // Fluorescent Lime
-        Color(0xFFB45309), // Signal Amber
-        Color(0xFF99EFE5), // Acid Mint
-        Color(0xFF141923), // Ink Navy
+        palette.accentPrimary,      // Refined Sky Blue (or theme accent)
+        palette.accentSecondary,    // Muted Sage Teal
+        Color(0xFF4764A8),          // Dusty Periwinkle
+        Color(0xFF6B539B),          // Soft Lavender Slate
+        palette.accentWarning,      // Warm Soft Ochre
+        Color(0xFFD16A5E),          // Muted Coral Rose
+        palette.lcdTextPrimary,     // Clean Charcoal Ink
       )
     }
   var selectedSwatchIdx by remember { mutableIntStateOf(0) }
-  val emptyFill = if (palette.isDarkLcd) Color(0xFF1A2230) else Color(0xFFDCE2EC)
+  val emptyFill = if (palette.isDarkLcd) Color(0xFF222938) else Color(0xFFE8ECF2)
 
   Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
     RecessedInstrumentWell(cornerRadius = 16.dp, modifier = Modifier.fillMaxWidth()) {

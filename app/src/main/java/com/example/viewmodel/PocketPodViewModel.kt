@@ -310,6 +310,7 @@ data class SocialPartyUiState(
 data class PodMainUiState(
   val currentScreen: PodScreen = PodScreen.MAIN_MENU,
   val homeViewMode: HomeViewMode = HomeViewMode.TODAY,
+  val activeHomeCategory: String? = null,
   val mainMenuIndex: Int = 0,
   val settingsIndex: Int = 0,
   val musicSubMode: MusicSubMode = MusicSubMode.TUNER,
@@ -546,6 +547,10 @@ class PocketPodViewModel(application: Application) : AndroidViewModel(applicatio
     triggerFeedback()
     stopMagnetDetection()
     _uiState.update { it.copy(currentScreen = PodScreen.MAIN_MENU) }
+  }
+
+  fun selectHomeCategory(categoryName: String?) {
+    _uiState.update { it.copy(activeHomeCategory = categoryName) }
   }
 
   fun startMagnetDetection() {

@@ -167,15 +167,9 @@ fun PantryScreen(
   Column(
     modifier =
       Modifier.fillMaxSize()
-        .padding(horizontal = 14.dp),
+        .padding(horizontal = 14.dp, vertical = 6.dp),
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    Spacer(Modifier.height(2.dp))
-    PantryBranchSwitcher(
-      activeBranch = state.activeBranch,
-      onSelectBranch = onSelectBranch,
-    )
-
     AnimatedContent(
       targetState = state.activeBranch,
       transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
@@ -212,50 +206,6 @@ fun PantryScreen(
             onOpenRecipe = { viewingRecipeId = it.id },
             onToggleFavorite = { onToggleRecipeFavorite(it.id, !it.isFavorite) },
           )
-      }
-    }
-  }
-}
-
-@Composable
-private fun PantryBranchSwitcher(
-  activeBranch: PantryBranch,
-  onSelectBranch: (PantryBranch) -> Unit,
-) {
-  val palette = LocalPodPalette.current
-  RecessedInstrumentWell(cornerRadius = 16.dp, modifier = Modifier.fillMaxWidth()) {
-    Row(
-      modifier = Modifier.fillMaxWidth().padding(4.dp),
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-      PantryBranch.entries.forEach { branch ->
-        val selected = branch == activeBranch
-        val icon = if (branch == PantryBranch.INVENTORY) Icons.Rounded.Kitchen else Icons.Rounded.MenuBook
-        val face = if (selected) palette.accentPrimary else Color.Transparent
-        val contentColor = if (selected) Color.White else palette.lcdTextSecondary
-        Box(
-          contentAlignment = Alignment.Center,
-          modifier =
-            Modifier.weight(1f)
-              .height(48.dp)
-              .clip(RoundedCornerShape(12.dp))
-              .background(face)
-              .clickable { onSelectBranch(branch) }
-              .testTag("pantry_branch_${branch.name.lowercase()}"),
-        ) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-          ) {
-            Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(17.dp))
-            Text(
-              text = branch.label,
-              fontSize = 13.5.sp,
-              fontWeight = FontWeight.Bold,
-              color = contentColor,
-            )
-          }
-        }
       }
     }
   }

@@ -298,7 +298,7 @@ fun PrivacySettingsDialog(
             modifier =
               Modifier.fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(if (selected) palette.primaryContainer.copy(alpha = 0.55f) else Color.Transparent)
+                .background(if (selected) palette.limeAccent else Color.Transparent)
                 .clickable {
                   feedbackText = null
                   if (mode == PrivacyAuthMode.APP_PASSCODE && !config.hasPasscode) {

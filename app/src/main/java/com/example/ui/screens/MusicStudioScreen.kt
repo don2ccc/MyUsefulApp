@@ -106,51 +106,6 @@ fun MusicStudioScreen(
   }
 
   Column(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 6.dp)) {
-    // Recessed segmented switcher matching Stitch mockup (48dp touch height)
-    RecessedInstrumentWell(
-      cornerRadius = 999.dp,
-      modifier = Modifier.fillMaxWidth().height(48.dp),
-    ) {
-      Row(
-        modifier = Modifier.fillMaxSize().padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-      ) {
-        MusicSubMode.entries.forEach { mode ->
-          val selected = mode == subMode
-          Box(
-            modifier =
-              Modifier.weight(1f)
-                .fillMaxSize()
-                .clip(RoundedCornerShape(999.dp))
-                .background(if (selected) palette.lipNeutral else Color.Transparent)
-                .padding(bottom = if (selected) 2.dp else 0.dp)
-                .clickable { onSelectSubMode(mode) }
-                .testTag("music_tab_${mode.name.lowercase()}"),
-            contentAlignment = Alignment.Center,
-          ) {
-            Box(
-              modifier =
-                Modifier.fillMaxSize()
-                  .clip(RoundedCornerShape(999.dp))
-                  .background(if (selected) palette.lcdSurface else Color.Transparent),
-              contentAlignment = Alignment.Center,
-            ) {
-              Text(
-                text = mode.label,
-                style = MaterialTheme.typography.titleMedium.copy(
-                  fontSize = 13.sp,
-                  fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                ),
-                color = if (selected) palette.lcdTextPrimary else palette.lcdTextSecondary,
-              )
-            }
-          }
-        }
-      }
-    }
-
-    Spacer(modifier = Modifier.height(8.dp))
-
     when (subMode) {
       MusicSubMode.TUNER ->
         TunerPane(

@@ -115,39 +115,35 @@ fun MarmotAiFloatingButton(
   Box(
     modifier =
       modifier
-        .size(60.dp)
-        .shadow(12.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.20f))
+        .size(56.dp)
+        .shadow(8.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.12f))
         .clip(CircleShape)
-        .background(palette.limeLip)
-        .padding(bottom = 3.dp)
+        .background(palette.lcdSurface)
+        .border(1.dp, palette.lcdDivider, CircleShape)
         .clickable(onClick = onClick)
+        .padding(3.dp)
         .testTag("marmot_ai_fab"),
     contentAlignment = Alignment.Center,
   ) {
     Box(
-      modifier =
-        Modifier.fillMaxSize()
-          .clip(CircleShape)
-          .background(palette.limeAccent)
-          .border(1.5.dp, Color.White.copy(alpha = 0.72f), CircleShape)
-          .padding(3.5.dp),
+      modifier = Modifier.fillMaxSize(),
       contentAlignment = Alignment.Center,
     ) {
       Image(
         painter = painterResource(id = R.drawable.ic_marmot_foreground),
         contentDescription = "打开土拨鼠 AI 助手",
         contentScale = ContentScale.Crop,
-        modifier = Modifier.fillMaxSize().clip(CircleShape).background(Color(0xFF242C24)),
+        modifier = Modifier.fillMaxSize().clip(CircleShape).background(palette.limeAccent),
       )
 
-      // Tiny discreet Cobalt AI spark badge on top-right rim
+      // Discreet Sky-Blue AI spark badge on top-right rim
       Box(
         modifier =
           Modifier.align(Alignment.TopEnd)
             .size(16.dp)
             .clip(CircleShape)
             .background(palette.accentPrimary)
-            .border(1.2.dp, Color.White, CircleShape),
+            .border(1.5.dp, palette.lcdSurface, CircleShape),
         contentAlignment = Alignment.Center,
       ) {
         Icon(
@@ -246,8 +242,8 @@ fun MarmotAiGlassChatOverlay(
               modifier =
                 Modifier.size(40.dp)
                   .clip(CircleShape)
-                  .background(Color(0xFF242C24))
-                  .border(1.dp, palette.accentPrimary.copy(alpha = 0.45f), CircleShape),
+                  .background(palette.limeAccent)
+                  .border(1.dp, palette.limeLip, CircleShape),
               contentAlignment = Alignment.Center,
             ) {
               Image(

@@ -190,14 +190,9 @@ fun MedicationScreen(
   }
 
   Column(
-    modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp),
+    modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 6.dp),
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    HealthBranchSwitcher(
-      activeBranch = state.activeBranch,
-      onSelectBranch = onSelectBranch,
-    )
-
     AnimatedContent(
       targetState = state.activeBranch,
       transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(120)) },
@@ -394,80 +389,6 @@ fun MedicationScreen(
       }
     }
             }
-          }
-        }
-      }
-    }
-  }
-}
-
-@Composable
-private fun HealthBranchSwitcher(
-  activeBranch: HealthBranch,
-  onSelectBranch: (HealthBranch) -> Unit,
-) {
-  val palette = LocalPodPalette.current
-  RecessedInstrumentWell(
-    cornerRadius = 15.dp,
-    modifier = Modifier.fillMaxWidth(),
-  ) {
-    Row(
-      modifier = Modifier.fillMaxWidth().padding(4.dp),
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-      HealthBranch.entries.forEach { branch ->
-        val selected = activeBranch == branch
-        val isLove = branch == HealthBranch.LOVE_CARE
-        val faceColor =
-          when {
-            !selected -> Color.Transparent
-            isLove -> palette.accentWarning
-            else -> palette.accentPrimary
-          }
-        val lipColor =
-          when {
-            !selected -> Color.Transparent
-            isLove -> palette.tertiaryLip
-            else -> palette.primaryLip
-          }
-        Box(
-          modifier =
-            Modifier.weight(1f)
-              .height(48.dp)
-              .clip(RoundedCornerShape(11.dp))
-              .then(
-                if (selected) {
-                  Modifier.background(lipColor).padding(bottom = 2.5.dp)
-                } else Modifier
-              )
-              .clickable { onSelectBranch(branch) }
-              .testTag(
-                if (isLove) "health_branch_love_care" else "health_branch_medication"
-              ),
-          contentAlignment = Alignment.Center,
-        ) {
-          Row(
-            modifier =
-              Modifier.fillMaxSize()
-                .clip(RoundedCornerShape(11.dp))
-                .background(faceColor),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-          ) {
-            Icon(
-              imageVector = if (isLove) Icons.Rounded.Favorite else Icons.Rounded.Medication,
-              contentDescription = null,
-              tint = if (selected) Color.White else palette.lcdTextSecondary,
-              modifier = Modifier.size(16.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-              text = branch.label,
-              fontSize = 13.sp,
-              fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-              color = if (selected) Color.White else palette.lcdTextSecondary,
-              maxLines = 1,
-            )
           }
         }
       }

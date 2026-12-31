@@ -252,10 +252,10 @@ fun PrivacyLockOverlay(
         contentAlignment = Alignment.Center,
         modifier =
           Modifier.size(92.dp)
-            .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.2f))
+            .shadow(10.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.12f))
             .clip(CircleShape)
-            .background(Color(0xFF242C24))
-            .border(2.5.dp, palette.limeAccent, CircleShape),
+            .background(palette.limeAccent)
+            .border(2.dp, palette.limeLip, CircleShape),
       ) {
         Image(
           painter = painterResource(id = R.drawable.ic_marmot_foreground),

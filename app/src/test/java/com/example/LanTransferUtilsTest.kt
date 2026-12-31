@@ -45,7 +45,8 @@ class LanTransferUtilsTest {
   fun constantTimeEqualsAndQrGenerationWork() {
     val token = LanTransferUtils.generateSessionToken()
     assertTrue(LanTransferUtils.constantTimeEquals(token, token))
-    assertFalse(LanTransferUtils.constantTimeEquals(token, token.dropLast(1) + "0"))
+    val mutatedChar = if (token.last() == '0') '1' else '0'
+    assertFalse(LanTransferUtils.constantTimeEquals(token, token.dropLast(1) + mutatedChar))
 
     val qr = LanTransferUtils.generateQrBitmap("http://192.168.1.10:40000/?t=$token", 256)
     assertNotNull(qr)

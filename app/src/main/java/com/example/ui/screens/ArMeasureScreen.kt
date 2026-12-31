@@ -725,9 +725,9 @@ private fun ArLiveMeasurementWorkspace(
                 .clip(CircleShape)
                 .background(
                   when {
-                    activeStartPoint != null -> Color(0xFF38BDF8)
-                    latestHitPoint != null -> Color(0xFF34D399)
-                    else -> Color(0xFFFBBF24)
+                    activeStartPoint != null -> Color(0xFF66A6FF)
+                    latestHitPoint != null -> Color(0xFF63C49E)
+                    else -> Color(0xFFE5B567)
                   }
                 )
           )
@@ -749,7 +749,7 @@ private fun ArLiveMeasurementWorkspace(
       ) {
         // Vertical Height Lock Toggle ("锁定垂直")
         val lockBg by animateColorAsState(
-          targetValue = if (lockVertical) Color(0xD90284C7) else Color(0xB8111419),
+          targetValue = if (lockVertical) Color(0xD90A72DE) else Color(0xB814181F),
           label = "lockBg",
         )
         Surface(
@@ -957,7 +957,7 @@ private fun FloatingDistanceBadge(
   val clampedY = screenPos.y.coerceIn(marginPx * 1.8f, (viewportHeight - marginPx * 2.2f).coerceAtLeast(marginPx * 1.8f))
 
   Surface(
-    color = if (isLive) Color(0xD90284C7) else Color(0xE6FFFFFF),
+    color = if (isLive) Color(0xD90A72DE) else Color(0xF0FFFFFF),
     shape = RoundedCornerShape(999.dp),
     border = BorderStroke(
       1.dp,
@@ -981,7 +981,7 @@ private fun FloatingDistanceBadge(
         Icon(
           imageVector = Icons.Rounded.Height,
           contentDescription = null,
-          tint = if (isLive) Color.White else Color(0xFF0284C7),
+          tint = if (isLive) Color.White else Color(0xFF0A72DE),
           modifier = Modifier.size(13.dp),
         )
       }

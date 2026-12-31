@@ -138,106 +138,9 @@ fun ProductivityScreen(
     }
 
   Column(
-    modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp),
+    modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 6.dp),
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    // Single Unified 4-Destination Segmented Bar (eliminates nested double tab bars)
-    Surface(
-      color = palette.lcdSurface,
-      shape = RoundedCornerShape(14.dp),
-      border = BorderStroke(1.dp, palette.lcdDivider),
-      modifier = Modifier.fillMaxWidth(),
-    ) {
-      Row(
-        modifier = Modifier.fillMaxWidth().padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-      ) {
-        UnifiedWorkoutDestination.entries.forEach { dest ->
-          val selected = dest == activeDestination
-          val showRunningDot =
-            when (dest) {
-              UnifiedWorkoutDestination.INTERVAL -> workout.isRunning
-              UnifiedWorkoutDestination.RHYTHM -> health.isRunning
-              UnifiedWorkoutDestination.FOCUS -> focus.isRunning
-              UnifiedWorkoutDestination.HISTORY -> false
-            }
-          val tag =
-            when (dest) {
-              UnifiedWorkoutDestination.INTERVAL -> "prod_tab_workout"
-              UnifiedWorkoutDestination.RHYTHM -> "prod_maintab_health"
-              UnifiedWorkoutDestination.FOCUS -> "prod_tab_focus"
-              UnifiedWorkoutDestination.HISTORY -> "prod_tab_history"
-            }
-
-          Box(
-            modifier =
-              Modifier.weight(1f)
-                .height(48.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(if (selected) palette.accentPrimary else Color.Transparent)
-                .clickable {
-                  when (dest) {
-                    UnifiedWorkoutDestination.INTERVAL -> {
-                      onSelectTab(ProductivityTab.TIMER)
-                      onSelectSubMode(ProductivitySubMode.WORKOUT)
-                    }
-                    UnifiedWorkoutDestination.RHYTHM -> {
-                      onSelectTab(ProductivityTab.HEALTH)
-                    }
-                    UnifiedWorkoutDestination.FOCUS -> {
-                      onSelectTab(ProductivityTab.TIMER)
-                      onSelectSubMode(ProductivitySubMode.FOCUS)
-                    }
-                    UnifiedWorkoutDestination.HISTORY -> {
-                      onSelectTab(ProductivityTab.TIMER)
-                      onSelectSubMode(ProductivitySubMode.HISTORY)
-                    }
-                  }
-                }
-                .testTag(tag),
-            contentAlignment = Alignment.Center,
-          ) {
-            val contentColor =
-              if (selected) {
-                if (palette.isDarkLcd) palette.lcdBackground else palette.lcdSurfaceElevated
-              } else {
-                palette.lcdTextSecondary
-              }
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-              Box(contentAlignment = Alignment.TopEnd) {
-                Icon(
-                  imageVector = dest.icon,
-                  contentDescription = dest.label,
-                  tint = contentColor,
-                  modifier = Modifier.size(16.dp),
-                )
-                if (showRunningDot && !selected) {
-                  Box(
-                    modifier =
-                      Modifier.size(6.dp)
-                        .clip(CircleShape)
-                        .background(palette.accentPositive)
-                  )
-                }
-              }
-              Text(
-                text = dest.label,
-                style = MaterialTheme.typography.labelMedium.copy(
-                  fontSize = 12.5.sp,
-                  fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                ),
-                color = contentColor,
-                maxLines = 1,
-              )
-            }
-          }
-        }
-      }
-    }
-
     // Active Tool Workspace
     AnimatedContent(
       targetState = activeDestination,
@@ -697,27 +600,24 @@ private fun HealthRhythmPane(
   val phaseColor by animateColorAsState(
     targetValue =
       when (state.phase) {
-        HealthRhythmPhase.SQUEEZE -> Color(0xFFE85D3F)   // Warm Coral: contract
-        HealthRhythmPhase.RELAX -> Color(0xFF1EA8C6)     // Cool Cyan-Teal: relax
-        HealthRhythmPhase.COMPLETED -> Color(0xFF3E9E6B) // Soft Emerald: completed
+        HealthRhythmPhase.SQUEEZE -> Color(0xFFD16A5E)   // Muted Coral: contract
+        HealthRhythmPhase.RELAX -> Color(0xFF2E86A6)     // Calm Mist Blue: relax
+        HealthRhythmPhase.COMPLETED -> Color(0xFF2E7D64) // Calm Eucalyptus: completed
         HealthRhythmPhase.IDLE -> palette.accentPrimary
       },
     animationSpec = tween(durationMillis = 360),
     label = "healthPhaseColor",
   )
 
-  val rainbowColors = remember {
+  val calmColors = remember(palette) {
     listOf(
-      Color(0xFF00B4DB),
-      Color(0xFF0083B0),
-      Color(0xFF7F00FF),
-      Color(0xFFE100FF),
-      Color(0xFFFF416C),
-      Color(0xFFFF4B2B),
-      Color(0xFFFFD700),
+      palette.accentPrimary,
+      Color(0xFF3E8FD4),
+      Color(0xFF2E8B8A),
+      Color(0xFF6BA69D),
     )
   }
-  val gradientBrush = remember { Brush.horizontalGradient(rainbowColors) }
+  val gradientBrush = remember(calmColors) { Brush.horizontalGradient(calmColors) }
 
   Column(
     modifier = modifier.verticalScroll(rememberScrollState()),

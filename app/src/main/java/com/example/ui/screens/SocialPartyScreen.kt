@@ -96,41 +96,9 @@ fun SocialPartyScreen(
   val palette = LocalPodPalette.current
 
   Column(
-    modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp),
+    modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 6.dp),
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    // 4-Pill Submode Switcher (48.dp touch target height)
-    Row(
-      modifier =
-        Modifier.fillMaxWidth()
-          .clip(RoundedCornerShape(14.dp))
-          .background(palette.lcdSurface)
-          .border(1.dp, palette.lcdDivider, RoundedCornerShape(14.dp))
-          .padding(4.dp),
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-      SocialPartyTab.entries.forEach { tab ->
-        val selected = state.activeTab == tab
-        Box(
-          modifier =
-            Modifier.weight(1f)
-              .height(48.dp)
-              .clip(RoundedCornerShape(10.dp))
-              .background(if (selected) palette.accentPrimary else Color.Transparent)
-              .clickable { onSelectTab(tab) }
-              .testTag("social_tab_${tab.name.lowercase()}"),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            text = tab.label,
-            fontSize = 12.5.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) palette.lcdBackground else palette.lcdTextSecondary,
-          )
-        }
-      }
-    }
-
     AnimatedContent(
       targetState = state.activeTab,
       transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(120)) },

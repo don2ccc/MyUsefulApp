@@ -51,6 +51,7 @@ import com.example.medication.MedicationReminderScheduler
 import com.example.ui.components.LcdBezelContainer
 import com.example.ui.components.MarmotAiFloatingButton
 import com.example.ui.components.MarmotAiGlassChatOverlay
+import com.example.ui.components.MarmotMinimalHomeScreen
 import com.example.ui.components.PodMainMenuScreen
 import com.example.ui.components.PodSettingsScreen
 import com.example.ui.components.PrivacyLockOverlay
@@ -70,8 +71,14 @@ import com.example.ui.screens.SocialPartyScreen
 import com.example.ui.theme.LocalPodPalette
 import com.example.ui.theme.PocketPodTheme
 import com.example.viewmodel.HealthBranch
+import com.example.viewmodel.MusicSubMode
+import com.example.viewmodel.OutdoorPage
+import com.example.viewmodel.PantryBranch
 import com.example.viewmodel.PocketPodViewModel
 import com.example.viewmodel.PodScreen
+import com.example.viewmodel.ProductivitySubMode
+import com.example.viewmodel.ProductivityTab
+import com.example.viewmodel.SocialPartyTab
 import com.example.widget.LifeProgressWidgetProvider
 
 class MainActivity : FragmentActivity() {
@@ -196,15 +203,62 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
               }
             }
             .background(
-              Brush.verticalGradient(listOf(palette.shellTop, palette.shellBottom))
+              if (uiState.currentScreen == PodScreen.MAIN_MENU) {
+                Brush.verticalGradient(
+                  listOf(
+                    if (palette.isDarkLcd) palette.lcdBackground else palette.lcdSurface,
+                    if (palette.isDarkLcd) palette.lcdBackground else palette.lcdSurface,
+                  )
+                )
+              } else {
+                Brush.verticalGradient(listOf(palette.shellTop, palette.shellBottom))
+              }
             )
             .windowInsetsPadding(WindowInsets.safeDrawing),
       ) {
         Column(modifier = Modifier.fillMaxSize()) {
-        // Airy Full-Bleed Metallic Hardware Container
+        // Dynamic header reflecting the exact standalone tool opened from Level-2 menu
+        val (headerTitle, headerBadge) =
+          when (uiState.currentScreen) {
+            PodScreen.MEDICATION_CARE ->
+              if (uiState.medication.activeBranch == HealthBranch.LOVE_CARE) "爱心关爱" to "CARE"
+              else "用药守护" to "MED"
+            PodScreen.PANTRY_CARE ->
+              if (uiState.pantry.activeBranch == PantryBranch.RECIPES) "家庭菜谱本" to "RECIPES"
+              else "家庭食库" to "PANTRY"
+            PodScreen.OUTDOOR_LAB ->
+              when (uiState.outdoorPage) {
+                OutdoorPage.TELEMETRY -> "坐标海拔" to "GNSS"
+                OutdoorPage.COMPASS -> "指南航点" to "COMPASS"
+                OutdoorPage.WAYPOINTS -> "位置航点簿" to "POINTS"
+                OutdoorPage.ENVIRONMENT -> "气压卫星" to "ENV"
+              }
+            PodScreen.PRODUCTIVITY ->
+              when {
+                uiState.productivityTab == ProductivityTab.HEALTH -> "健康律动" to "RHYTHM"
+                uiState.productivitySubMode == ProductivitySubMode.FOCUS -> "专注倒计时" to "FOCUS"
+                uiState.productivitySubMode == ProductivitySubMode.HISTORY -> "训练记录" to "LOGS"
+                else -> "间歇训练" to "HIIT"
+              }
+            PodScreen.MUSIC_STUDIO ->
+              when (uiState.musicSubMode) {
+                MusicSubMode.TUNER -> "琴弦调音" to "TUNER"
+                MusicSubMode.METRONOME -> "精准节拍器" to "BPM"
+              }
+            PodScreen.SOCIAL_PARTY ->
+              when (uiState.socialParty.activeTab) {
+                SocialPartyTab.LED -> "LED 手持弹幕" to "LED"
+                SocialPartyTab.DICE -> "摇骰子" to "DICE"
+                SocialPartyTab.BOTTLE -> "转瓶指人" to "SPIN"
+                SocialPartyTab.BOMB -> "数字炸弹" to "BOMB"
+              }
+            else -> uiState.currentScreen.title to uiState.currentScreen.badge
+          }
+
+        // Airy Full-Bleed Hardware Container
         LcdBezelContainer(
-          screenTitle = uiState.currentScreen.title,
-          screenBadge = uiState.currentScreen.badge,
+          screenTitle = headerTitle,
+          screenBadge = headerBadge,
           showBackButton = uiState.currentScreen != PodScreen.MAIN_MENU,
           onBackClick = { viewModel.goToMainMenu() },
           showSettingsButton = uiState.currentScreen != PodScreen.SETTINGS,
@@ -224,11 +278,10 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
           ) { screen ->
             when (screen) {
               PodScreen.MAIN_MENU ->
-                PodMainMenuScreen(
+                MarmotMinimalHomeScreen(
                   uiState = uiState,
                   outdoorState = outdoorState,
                   settings = settings,
-                  onSelectIndex = viewModel::selectMainMenuIndex,
                   onOpenScreen = viewModel::openScreen,
                   onUpdateMotto = viewModel::setHomeMotto,
                   onOpenOutdoorPage = { page ->
@@ -243,9 +296,23 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
                     viewModel.setPantryBranch(branch)
                     viewModel.openScreen(PodScreen.PANTRY_CARE)
                   },
+                  onOpenMusicSubMode = { subMode ->
+                    viewModel.setMusicSubMode(subMode)
+                    viewModel.openScreen(PodScreen.MUSIC_STUDIO)
+                  },
+                  onOpenProductivity = { tab, subMode ->
+                    viewModel.setProductivityTab(tab)
+                    viewModel.setProductivitySubMode(subMode)
+                    viewModel.openScreen(PodScreen.PRODUCTIVITY)
+                  },
+                  onOpenSocialTab = { socialTab ->
+                    viewModel.setSocialTab(socialTab)
+                    viewModel.openScreen(PodScreen.SOCIAL_PARTY)
+                  },
                   onOpenAiWithPrompt = viewModel::openAiWithOptionalPrompt,
                   onOpenAiVoice = viewModel::openAiVoiceImmediately,
-                  onSelectHomeMode = viewModel::setHomeViewMode,
+                  activeCategoryName = uiState.activeHomeCategory,
+                  onSelectCategoryName = viewModel::selectHomeCategory,
                 )
               PodScreen.MUSIC_STUDIO ->
                 MusicStudioScreen(
@@ -456,12 +523,11 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
         )
       }
 
-      // Three-Stage Hardware Command Dock (Today / Elevated Lime AI Voice Key / Tools)
+      // Three-Stage Hardware Command Dock (shown on main sub-tools; hidden on clean minimal home)
       val showFloatingDock =
         !aiState.isOverlayOpen &&
           !uiState.socialParty.isLedFullscreen &&
-          (uiState.currentScreen == PodScreen.MAIN_MENU ||
-            uiState.currentScreen == PodScreen.OUTDOOR_LAB ||
+          (uiState.currentScreen == PodScreen.OUTDOOR_LAB ||
             uiState.currentScreen == PodScreen.MUSIC_STUDIO ||
             uiState.currentScreen == PodScreen.LIFE_PROGRESS ||
             uiState.currentScreen == PodScreen.PANTRY_CARE ||
@@ -483,13 +549,22 @@ fun PocketPodApp(viewModel: PocketPodViewModel) {
           onSelectHomeMode = viewModel::setHomeViewMode,
           onOpenAi = { viewModel.setAiOverlayOpen(true) },
           onOpenAiVoice = { viewModel.openAiVoiceImmediately() },
-          onNavigate = { target -> viewModel.openScreen(target) },
+          onNavigate = { target ->
+            if (target == PodScreen.MAIN_MENU) {
+              viewModel.selectHomeCategory(null)
+            }
+            viewModel.openScreen(target)
+          },
         )
       }
 
-      // Secondary corner AI trigger ONLY on full-screen/sub-tools without the dock
+      // Secondary corner AI trigger ONLY on full-screen/sub-tools without the dock (and NOT on minimal home)
       AnimatedVisibility(
-        visible = !aiState.isOverlayOpen && !uiState.socialParty.isLedFullscreen && !showFloatingDock,
+        visible =
+          !aiState.isOverlayOpen &&
+            !uiState.socialParty.isLedFullscreen &&
+            !showFloatingDock &&
+            uiState.currentScreen != PodScreen.MAIN_MENU,
         enter = scaleIn(tween(180)) + fadeIn(tween(180)),
         exit = scaleOut(tween(140)) + fadeOut(tween(140)),
         modifier =

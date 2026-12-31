@@ -135,96 +135,96 @@ fun LcdBezelContainer(
   val palette = LocalPodPalette.current
   val focusManager = LocalFocusManager.current
 
-  // Clean airy cool metallic canvas matching the Stitch tactile hardware system
+  // Seamless pure sheet container matching the minimalist home & category pages
   Column(
     modifier = modifier.fillMaxSize().background(palette.lcdBackground),
   ) {
     if (showBackButton) {
-      Row(
-        modifier =
-          Modifier.fillMaxWidth()
-            .pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } }
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        TactileBackCircleButton(onClick = onBackClick)
-
-        Column(
-          modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
-          horizontalAlignment = Alignment.CenterHorizontally,
+      Column(modifier = Modifier.fillMaxWidth().background(palette.lcdBackground)) {
+        Box(
+          modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+          contentAlignment = Alignment.Center,
         ) {
-          Text(
-            text = screenTitle,
-            style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold),
-            color = palette.lcdTextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-          val subStatus =
-            when {
-              isGpsLocked -> "GPS 信号已锁定 · $screenBadge"
-              isMetronomeActive -> "节拍器运行中 · $screenBadge"
-              isTimerActive -> "计时进行中 · $screenBadge"
-              else -> screenBadge
-            }
-          Text(
-            text = subStatus,
-            fontFamily = JetBrainsMonoFamily,
-            fontSize = 10.sp,
-            color = if (isGpsLocked) palette.accentSecondary else palette.lcdTextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+          Box(
+            modifier =
+              Modifier.width(38.dp)
+                .height(4.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(palette.lcdDivider),
           )
         }
+        Row(
+          modifier =
+            Modifier.fillMaxWidth()
+              .pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } }
+              .padding(horizontal = 6.dp, vertical = 4.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          TactileBackCircleButton(onClick = onBackClick)
 
-        if (showSettingsButton) {
-          Box(
-            contentAlignment = Alignment.Center,
-            modifier =
-              Modifier.size(48.dp)
-                .clickable(
-                  interactionSource = remember { MutableInteractionSource() },
-                  indication = null,
-                  onClick = onSettingsClick,
-                )
-                .testTag("lcd_settings_button"),
+          Column(
+            modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
           ) {
+            Text(
+              text = screenTitle,
+              style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
+              color = palette.lcdTextPrimary,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+            val subStatus =
+              when {
+                isGpsLocked -> "GPS 信号已锁定 · $screenBadge"
+                isMetronomeActive -> "节拍器运行中 · $screenBadge"
+                isTimerActive -> "计时进行中 · $screenBadge"
+                else -> screenBadge
+              }
+            Text(
+              text = subStatus,
+              fontFamily = JetBrainsMonoFamily,
+              fontSize = 10.5.sp,
+              color = if (isGpsLocked) palette.accentPrimary else palette.lcdTextSecondary,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+
+          if (showSettingsButton) {
             Box(
+              contentAlignment = Alignment.Center,
               modifier =
-                Modifier.size(38.dp)
+                Modifier.size(48.dp)
                   .clip(CircleShape)
-                  .background(palette.limeLip)
-                  .padding(bottom = 2.5.dp),
+                  .clickable(onClick = onSettingsClick)
+                  .testTag("lcd_settings_button"),
             ) {
-              Box(
-                contentAlignment = Alignment.Center,
-                modifier =
-                  Modifier.matchParentSize()
-                    .clip(CircleShape)
-                    .background(palette.limeAccent),
-              ) {
+              Box {
                 Icon(
                   imageVector = Icons.Rounded.Settings,
                   contentDescription = "机身设置",
-                  tint = palette.limeOnColor,
-                  modifier = Modifier.size(18.dp),
+                  tint = palette.lcdTextSecondary,
+                  modifier = Modifier.size(22.dp),
                 )
+                if (hasUpdateBadge) {
+                  Box(
+                    modifier =
+                      Modifier.align(Alignment.TopEnd)
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(palette.accentDanger),
+                  )
+                }
               }
             }
-            if (hasUpdateBadge) {
-              Box(
-                modifier =
-                  Modifier.align(Alignment.TopEnd)
-                    .padding(top = 5.dp, end = 5.dp)
-                    .size(9.dp)
-                    .clip(CircleShape)
-                    .background(palette.accentDanger),
-              )
-            }
+          } else {
+            Spacer(Modifier.size(48.dp))
           }
-        } else {
-          Spacer(Modifier.size(48.dp))
         }
+        androidx.compose.material3.HorizontalDivider(
+          color = palette.lcdDivider,
+          thickness = 0.8.dp,
+        )
       }
     }
 
@@ -1011,19 +1011,19 @@ fun PodSettingsScreen(
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
     Text(
-      text = "硬件与外观设置 · 点击即可切换",
+      text = "外观与偏好设置 · 点按即可切换",
       style = MaterialTheme.typography.labelSmall,
       color = palette.lcdTextSecondary,
     )
 
     SettingRowCard(
       selected = selectedIndex == 0,
-      title = "机身配色方案",
-      value = settings.shellFinish.subtitle,
+      title = "主题配色方案",
+      value = "${settings.shellFinish.label} · ${settings.shellFinish.subtitle}",
       icon = Icons.Rounded.Tune,
-      badgeFace = palette.accentPrimary,
-      badgeLip = palette.primaryLip,
-      badgeTint = Color.White,
+      badgeFace = palette.limeAccent,
+      badgeLip = palette.limeLip,
+      badgeTint = palette.limeOnColor,
       onClick = {
         onSelectIndex(0)
         val all = ShellFinish.entries
